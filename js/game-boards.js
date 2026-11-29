@@ -667,7 +667,7 @@ gbRegister(AT_BGGID, {
 
 // ════════════════════════════ 7 Wonders Architects: the wonders ════════════════════════════
 const W7A_BGGID = 346703;
-const W7A_WONDERS = [['Alexandria', '&#9875;'], ['Babylon', '&#127807;'], ['Ephesus', '&#127963;&#65039;'], ['Gizah', '&#128314;'], ['Halicarnassus', '&#9904;&#65039;'], ['Olympia', '&#9889;'], ['Rhodes', '&#128509;']];
+const W7A_WONDERS = [['Alexandria', '&#9875;'], ['Babylon', '&#127807;'], ['Ephesus', '&#127963;&#65039;'], ['Giza', '&#128314;'], ['Halicarnassus', '&#9904;&#65039;'], ['Olympia', '&#9889;'], ['Rhodes', '&#128509;']];
 gbRegister(W7A_BGGID, {
   board: (game, mine, all) => {
     const me = _gbMe();

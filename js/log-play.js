@@ -36,7 +36,7 @@ const _lpTaken = new Set();     // BGStats plays already matched
 function _lpEntry(id, p) {
   const sc = (Array.isArray(p.sc) ? p.sc : Object.values(p.sc || {})).filter(s => s && s.n).map(s => {
     const o = { n: NAME_MAP[s.n] || s.n, s: s.s == null ? '' : String(s.s), w: !!s.w };
-    if (s.r) o.r = s.r;
+    if (s.r) o.r = typeof canonRole === 'function' ? canonRole(p.bggId, s.r) : s.r;
     if (s.tm) o.tm = String(s.tm);
     return o;
   });
@@ -350,15 +350,16 @@ function _lpEl() {
       else if (e.target.matches('input:not([type=checkbox]):not([type=radio])')) { e.preventDefault(); e.target.blur(); }
     });
     ov.addEventListener('submit', (e) => { e.preventDefault(); _lpSave(); });
+    // tapping an empty character field brings its choices back
+    ov.addEventListener('focusin', (e) => { if (e.target.classList.contains('lp-role') && !e.target.value.trim()) _lpRoleChipsFor(e.target); });
     ov.addEventListener('input', (e) => {
       if (e.target.classList.contains('lp-score')) {
         const p = _lp.sc[Number(e.target.closest('.lp-prow').dataset.i)];
         if (p) { p.s = e.target.value.trim(); _lpAutoWinner(); }
         return;
       }
-      if (e.target.classList.contains('lp-role')) {   // typed: the one-tap characters step aside
-        const chips = e.target.parentElement.querySelector('.lp-rchips');
-        if (chips) chips.hidden = !!e.target.value.trim();
+      if (e.target.classList.contains('lp-role')) {   // typed: the one-tap characters step aside; emptied, they're back
+        _lpRoleChipsFor(e.target);
         return;
       }
       const n = e.target.closest('[data-sc-num]');
@@ -690,6 +691,24 @@ function _lpRoleChips(i) {
     .sort((a, b) => (theirs.get(b) || 0) - (theirs.get(a) || 0) || all.get(b) - all.get(a)).slice(0, 12);
   return list.length ? `<div class="lp-rchips">${list.map(r => `<button type="button" class="lp-rchip" data-lp-role="${i}" data-role="${_escapeHtml(r)}">${_escapeHtml(r)}</button>`).join('')}</div>` : '';
 }
+// A character field's choices: hidden while something's typed in it, back
+// when it's emptied or tapped empty (the user, 29 Nov 2026: a choice removed
+// and the field tapped again should offer the choices again).
+function _lpRoleChipsFor(input) {
+  const row = input && input.closest('.lp-prow');
+  const p = row && _lp && _lp.sc[Number(row.dataset.i)];
+  if (!p) return;
+  const typed = input.value.trim();
+  let chips = input.parentElement.querySelector('.lp-rchips');
+  if (!typed) {
+    p.r = '';
+    if (!chips) {
+      input.insertAdjacentHTML('afterend', _lpRoleChips(Number(row.dataset.i)));
+      chips = input.parentElement.querySelector('.lp-rchips');
+    }
+  }
+  if (chips) chips.hidden = !!typed;
+}
 // Teams 1, 2, and one more than the highest in use (up to 4).
 function _lpTeamNos() {
   const hi = Math.max(0, ..._lp.sc.map(p => Number(p.tm) || 0));
@@ -994,7 +1013,7 @@ async function _lpSave() {
     sc: _lp.sc.map(p => {
       const o = { n: typeof _origCanon === 'function' ? _origCanon(p.n) : p.n, w: !!p.w };
       if (p.s) o.s = p.s.slice(0, 40);
-      if (_lp.roles && p.r) o.r = p.r.slice(0, 120);
+      if (_lp.roles && p.r) o.r = (typeof canonRole === 'function' ? canonRole(_lp.bggId, p.r) : p.r).slice(0, 120);
       if (_lp.teams && p.tm) o.tm = String(p.tm).slice(0, 30);
       return o;
     }),

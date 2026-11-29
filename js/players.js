@@ -107,11 +107,25 @@ function _resolveNameMapChains() {
 }
 _resolveNameMapChains();
 
+// One name for a character, wonder or faction a game's plays spell two ways
+// (the user, 29 Nov 2026: 7 Wonders Architects' "Gizah" from BG Stats, "Giza"
+// logged here: keep Giza). Applied wherever plays come in: the built-in ones
+// here, uploads (firebase-data.js) and plays logged in the app (log-play.js).
+const ROLE_MAP = {
+  346703: { Gizah: 'Giza' },   // 7 Wonders: Architects
+};
+function canonRole(bggId, r) {
+  const m = ROLE_MAP[Number(bggId)];
+  if (!m || !r) return r;
+  return String(r).split('／').map(x => m[x.trim()] || x).join('／');
+}
+
 // Apply name + location conversions to PLAY_HISTORY
 for (const bggId in PLAY_HISTORY) {
   for (const play of PLAY_HISTORY[bggId]) {
     for (const s of play.sc) {
       if (NAME_MAP[s.n]) s.n = NAME_MAP[s.n];
+      if (s.r) s.r = canonRole(bggId, s.r);
     }
     if (play.l) play.l = canonLocation(play.l, play.date);
   }

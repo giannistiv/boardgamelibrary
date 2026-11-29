@@ -240,6 +240,7 @@ function _mergePlayIntoHistory(uuid, p) {
   if (!PLAY_HISTORY[bggId]) PLAY_HISTORY[bggId] = [];
   for (const s of p.sc) {
     if (s && s.n && NAME_MAP[s.n]) s.n = NAME_MAP[s.n];
+    if (s && s.r && typeof canonRole === 'function') s.r = canonRole(bggId, s.r);
   }
   _applyPlayOverrides(p.bggId, p);
   if (p.l) p.l = canonLocation(p.l, p.date);
