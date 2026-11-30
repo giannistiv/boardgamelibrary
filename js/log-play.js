@@ -145,10 +145,11 @@ function _lpLastSitting() {
 }
 function _lpNow() { const d = new Date(); return `${_lpPad(d.getHours())}:${_lpPad(d.getMinutes())}:${_lpPad(d.getSeconds())}`; }
 
-// People the viewer would rather see suggested less often (You → Settings):
-// they come last in Log a play's suggestions, still found by typing their
-// name, and suggested as usual on a day they've played together. Kept on
-// this device only (localStorage), never in the database or the code.
+// People the viewer would rather see less of (You → Settings): they come last
+// in Log a play's suggestions, still found by typing their name, and suggested
+// as usual on a day they've played together; the Year in Review leaves them
+// out (js/wrapped.js). Kept on this device only (localStorage), never in the
+// database or the code.
 const LP_LESS_KEY = 'bgl-lp-less';
 const _lpCanonN = (n) => (typeof _origCanon === 'function' ? _origCanon(n) : n);
 function lpLessList() {

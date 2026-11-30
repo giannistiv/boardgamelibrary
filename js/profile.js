@@ -539,8 +539,8 @@ function _youSettingsHtml(playerName, importSource) {
     ${tools.trim() ? `<div class="stats-section you-set"><div class="stats-section-title">${importSource !== null ? 'Import, share and install' : 'Install the app'}</div>${tools}</div>` : ''}
     ${typeof lpLessList === 'function' ? `<div class="stats-section you-set">
       <div class="stats-section-title">Log a play</div>
-      <div class="profile-edit-label">Suggested less often</div>
-      <div class="stats-player-sub">These people come last in Log a play&rsquo;s suggestions. Typing their name still finds them, and on a day you&rsquo;ve played with them they&rsquo;re suggested as usual. Kept on this phone only.</div>
+      <div class="profile-edit-label">People to see less of</div>
+      <div class="stats-player-sub">Log a play suggests them last (typing their name still finds them, and on a day you&rsquo;ve played with them they&rsquo;re suggested as usual), and your Year in Review leaves them out; your games with them still count in its totals. Kept on this phone only.</div>
       <div class="lp-less" id="lp-less-chips"></div>
       <div class="lp-less-add"><input type="text" id="lp-less-input" class="profile-name-input" maxlength="60" autocomplete="off" placeholder="A name…"><button type="button" class="profile-edit-save" id="lp-less-add">Add</button></div>
     </div>` : ''}

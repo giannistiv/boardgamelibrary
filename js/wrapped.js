@@ -37,6 +37,9 @@ function _wrExpansionName(exId, baseId) {
 function computeWrapped(playerName, year) {
   year = String(year || _wrappedYear());
   const isOwner = _origCanon(playerName) === WRAPPED_OWNER || playerName === WRAPPED_OWNER;
+  // people kept out on this device (You → Settings, js/log-play.js): never named
+  // here (companions, the quiz, rivals, the duo); their games still count
+  const leftOut = new Set((typeof lpLessList === 'function' ? lpLessList() : []).map(n => _origCanon(n)));
   const DOW = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
   const MON = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
@@ -107,6 +110,7 @@ function computeWrapped(playerName, year) {
     if (isPvP) pvp++;
     for (const s of p.sc) {
       if (!s || !s.n || s.n === playerName || HIDDEN_PLAYERS.has(s.n)) continue;
+      if (leftOut.has(_origCanon(s.n))) continue;
       const isOwnerCo = _origCanon(s.n) === WRAPPED_OWNER || s.n === WRAPPED_OWNER;
       if (!isOwner && isOwnerCo) continue; // exclude the owner from others' crew
       comp[s.n] = (comp[s.n] || 0) + 1;
