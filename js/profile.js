@@ -537,6 +537,13 @@ function _youSettingsHtml(playerName, importSource) {
       </div>
     </div>
     ${tools.trim() ? `<div class="stats-section you-set"><div class="stats-section-title">${importSource !== null ? 'Import, share and install' : 'Install the app'}</div>${tools}</div>` : ''}
+    ${typeof lpLessList === 'function' ? `<div class="stats-section you-set">
+      <div class="stats-section-title">Log a play</div>
+      <div class="profile-edit-label">Suggested less often</div>
+      <div class="stats-player-sub">These people come last in Log a play&rsquo;s suggestions. Typing their name still finds them, and on a day you&rsquo;ve played with them they&rsquo;re suggested as usual. Kept on this phone only.</div>
+      <div class="lp-less" id="lp-less-chips"></div>
+      <div class="lp-less-add"><input type="text" id="lp-less-input" class="profile-name-input" maxlength="60" autocomplete="off" placeholder="A name…"><button type="button" class="profile-edit-save" id="lp-less-add">Add</button></div>
+    </div>` : ''}
     <div class="stats-section you-set">
       <div class="stats-section-title">On this device</div>
       <div class="stats-player-sub">Playing as ${_escapeHtml(playerName)}. Someone else using this phone can switch.</div>
@@ -545,6 +552,35 @@ function _youSettingsHtml(playerName, importSource) {
 }
 function _wireYouSettings(container, playerName, importSource) {
   const isOwnProfile = true;
+  // Log a play's "suggested less often" (js/log-play.js), on this device
+  const lessBox = document.getElementById('lp-less-chips'), lessIn = document.getElementById('lp-less-input');
+  if (lessBox && lessIn && typeof lpLessList === 'function') {
+    const draw = () => {
+      const list = lpLessList();
+      lessBox.innerHTML = list.length ? list.map((n, i) => `<span class="lp-less-chip"><span class="lp-avatar" aria-hidden="true">${avatarInner(n)}</span>${_escapeHtml(n)}<button type="button" data-less-x="${i}" aria-label="Back to usual for ${_escapeHtml(n)}">&times;</button></span>`).join('')
+        : '<span class="stats-player-sub">Nobody: everyone&rsquo;s suggested as usual.</span>';
+    };
+    const add = (v) => {
+      const n = String(v || lessIn.value).trim();
+      if (!n) return;
+      const known = typeof _lpPeople === 'function' ? _lpPeople().find(x => x.toLowerCase() === n.toLowerCase()) : null;
+      lpLessSave([...lpLessList(), known || n]);
+      lessIn.value = '';
+      draw();
+    };
+    if (typeof comboAttach === 'function' && typeof _lpPeople === 'function') comboAttach(lessIn, { options: () => _lpPeople().filter(n => !lpLessList().includes(n)), onPick: (v) => add(v), max: 80 });
+    document.getElementById('lp-less-add').addEventListener('click', () => add());
+    lessIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+    lessBox.addEventListener('click', (e) => {
+      const x = e.target.closest('[data-less-x]');
+      if (!x) return;
+      const list = lpLessList();
+      list.splice(Number(x.dataset.lessX), 1);
+      lpLessSave(list);
+      draw();
+    });
+    draw();
+  }
   // Wire up the importer (Στιβ's, or a friend's own)
   if (importSource !== null && typeof window.initImporter === 'function') {
     window.initImporter(importSource || undefined);

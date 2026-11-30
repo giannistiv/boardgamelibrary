@@ -145,6 +145,21 @@ function _lpLastSitting() {
 }
 function _lpNow() { const d = new Date(); return `${_lpPad(d.getHours())}:${_lpPad(d.getMinutes())}:${_lpPad(d.getSeconds())}`; }
 
+// People the viewer would rather see suggested less often (You → Settings):
+// they come last in Log a play's suggestions, still found by typing their
+// name, and suggested as usual on a day they've played together. Kept on
+// this device only (localStorage), never in the database or the code.
+const LP_LESS_KEY = 'bgl-lp-less';
+const _lpCanonN = (n) => (typeof _origCanon === 'function' ? _origCanon(n) : n);
+function lpLessList() {
+  try { const a = JSON.parse(localStorage.getItem(LP_LESS_KEY) || '[]'); return Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; }
+  catch (_) { return []; }
+}
+function lpLessSave(list) {
+  try { localStorage.setItem(LP_LESS_KEY, JSON.stringify([...new Set(list)])); } catch (_) {}
+}
+function _lpLess() { return new Set(lpLessList().map(_lpCanonN)); }
+
 // The people you play with, most often first; then everyone else.
 function _lpPeople() {
   const me = _navPlayer();
@@ -157,7 +172,8 @@ function _lpPeople() {
       if (mine) withMe.set(s.n, (withMe.get(s.n) || 0) + 1);
     }
   }
-  const rank = (n) => (withMe.get(n) || 0) * 1000 + (all.get(n) || 0);
+  const less = _lpLess();
+  const rank = (n) => (withMe.get(n) || 0) * 1000 + (all.get(n) || 0) - (less.has(_lpCanonN(n)) ? 1e9 : 0);
   return [...all.keys()].sort((a, b) => rank(b) - rank(a));
 }
 // Where you play, the places you've been lately first.
@@ -209,6 +225,8 @@ function _lpSuggest() {
   const dayNo = (d) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5;
   const today = dayNo(day);
   const people = new Map(), crews = new Map();
+  const less = _lpLess();
+  const isLess = (n) => less.has(_lpCanonN(n));
   for (const id in PLAY_HISTORY) for (const p of PLAY_HISTORY[id]) {
     if (!p.date || (me && !p.sc.some(s => s.n === me))) continue;
     const others = p.sc.map(s => s.n).filter(n => n && n !== me && !hidden(n));
@@ -218,11 +236,12 @@ function _lpSuggest() {
     const long = Math.exp(-gap / 730);
     const w = Math.exp(-gap / 120) + (Number(id) === _lp.bggId ? 8 * long : 0)
       + (place && String(p.l || '').toLowerCase() === place ? 2 * long : 0) + (gap === 0 ? 1000 : 0);
-    for (const n of others) people.set(n, (people.get(n) || 0) + w);
+    // suggested less often: far behind everyone, unless they played together that day
+    for (const n of others) people.set(n, (people.get(n) || 0) + (isLess(n) && gap !== 0 ? w * 0.01 : w));
     if (others.length < 2) continue;
     const key = [...new Set(others)].sort().join('\n');
     const c = crews.get(key) || { names: key.split('\n'), score: 0, plays: 0, sameDay: false };
-    c.score += w; c.plays++; c.sameDay = c.sameDay || gap === 0;
+    c.score += others.some(isLess) && gap !== 0 ? w * 0.01 : w; c.plays++; c.sameDay = c.sameDay || gap === 0;
     crews.set(key, c);
   }
   const outCrews = [...crews.values()]

@@ -3397,6 +3397,13 @@
   /* Play → Latest plays: Log a play on top */
   .ex-log{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:0.5rem;margin:0 0 1rem}
   /* Latest plays: picking several for BG Stats */
+  /* You → Settings: suggested less often in Log a play */
+  .lp-less{display:flex;flex-wrap:wrap;gap:0.4rem;margin:0.6rem 0}
+  .lp-less-chip{display:inline-flex;align-items:center;gap:0.4rem;padding:0.25rem 0.3rem 0.25rem 0.3rem;border-radius:999px;background:var(--card-2);border:1px solid var(--line-2);font-size:0.84rem}
+  .lp-less-chip .lp-avatar{width:24px;height:24px;font-size:0.72rem}
+  .lp-less-chip button{border:0;background:transparent;color:var(--text-3);font-size:1.1rem;line-height:1;cursor:pointer;padding:0 0.35rem}
+  .lp-less-add{display:flex;gap:0.5rem;align-items:center}
+  .lp-less-add .combo-wrap,.lp-less-add input{flex:1;min-width:0}
   .ex-play{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
   .ex-pick-start{padding:0.55rem 0.9rem;border-radius:999px;border:1px solid var(--line-2);background:var(--card);color:var(--text-2);font:inherit;font-size:0.84rem;font-weight:600;cursor:pointer}
   .ex-pick-hint{font-size:0.78rem;color:var(--text-3);text-align:center;margin:-0.4rem 0 0.8rem}
