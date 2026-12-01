@@ -2153,6 +2153,7 @@
   .cl-box.cl-s.on{background:#c0c6cf}
   .cl-box.cl-g.on{background:#e2b04a}
   .cl-box.cl-mark{box-shadow:0 0 0 2px rgba(226,176,74,0.35)}
+  .cl-box.cl-pre.on{opacity:.55}
   .cl-as-sub{font-size:0.75rem;color:var(--text-3)}
   .cl-xs{display:flex;flex-wrap:wrap;gap:0.3rem}
   .cl-x{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;background:rgba(248,113,113,0.15);color:#f87171;font-weight:800}

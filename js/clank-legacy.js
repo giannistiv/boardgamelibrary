@@ -8,7 +8,8 @@
 //     0, one for winning, one for a row of Personal Goals, and those a
 //     Contract or a passage gave during the game;
 //   - each player's Associate Status: promoted to Copper, Silver and Gold on
-//     their 5th, 11th and 18th checkmark (Dire Wolf's FAQ);
+//     their 5th, 11th and 18th checkmark (Dire Wolf's FAQ), counting the one
+//     every deck box starts with (the user, 1 Dec 2026);
 //   - the Dran Enterprises Track: an X for a game where anyone scored 0.
 // The Contracts aren't listed (the user, 13 Nov 2026: too much to write
 // down); the cards stay in the box with the Reserve.
@@ -32,6 +33,7 @@ const CL_BGGID = 266507;
 const CL_NODE = 'clankCampaigns';
 const CL_GAMES = 10;                                            // "a campaign of at least 10 games"
 const CL_RANKS = [[5, 'Copper'], [11, 'Silver'], [18, 'Gold']];  // the checkmark that promotes
+const CL_START = 1;                                             // every deck box starts with one checkmark
 const CL_MAX = 4;
 const CL_GAME_RE = /(?:^|／|\s)Game\s*0*(\d+)\b/i;
 
@@ -120,7 +122,7 @@ function _clStanding(c) {
   const st = new Map();
   const of = (n) => {
     const k = _clKey(n);
-    if (!st.has(k)) st.set(k, { n, k, checks: 0, wins: 0, pts: 0, played: 0, goals: 0, promos: [] });
+    if (!st.has(k)) st.set(k, { n, k, checks: CL_START, wins: 0, pts: 0, played: 0, goals: 0, promos: [] });
     return st.get(k);
   };
   _clList(c.players).forEach(of);
@@ -474,7 +476,7 @@ function _clStatusHtml(c, S, edit) {
     const rank = _clRank(s.checks), nr = _clNextRank(s.checks);
     const boxes = Array.from({ length: len }, (_, j) => {
       const i = j + 1, mark = CL_RANKS.find(([at]) => at === i);
-      return `<i class="cl-box cl-${sec(i)}${i <= s.checks ? ' on' : ''}${mark ? ' cl-mark' : ''}" title="${i}${mark ? `: ${mark[1]}` : ''}"></i>`;
+      return `<i class="cl-box cl-${sec(i)}${i <= s.checks ? ' on' : ''}${i <= CL_START ? ' cl-pre' : ''}${mark ? ' cl-mark' : ''}" title="${i}${i <= CL_START ? ': on the box from the start' : mark ? `: ${mark[1]}` : ''}"></i>`;
     }).join('');
     const ch = _clChar(c, s.n);
     return `<div class="cl-as">
@@ -486,7 +488,7 @@ function _clStatusHtml(c, S, edit) {
     </div>`;
   }).join('');
   return `<div class="cl-sec"><div class="rv-sub">Associate Status</div>${rows}
-    <div class="rv-hint">Your deck box has the track itself: this one follows the games logged here (and the Personal Goals and other checkmarks ticked in their reviews).</div></div>`;
+    <div class="rv-hint">Your deck box has the track itself: this one starts with the checkmark every box has, then follows the games logged here (and the Personal Goals and other checkmarks ticked in their reviews).</div></div>`;
 }
 function _clDranHtml(S) {
   return `<div class="cl-sec cl-dran"><div class="rv-sub">Dran Enterprises Track</div>
@@ -714,7 +716,9 @@ async function _clClick(panel, ev) {
   } else if (ds.clX) {
     const left = _clList(c.players).filter(p => p !== ds.clX);
     if (left.length < 2) { _clToast('A franchise keeps two players at least.'); return; }
-    await _clPatch({ players: left });
+    // Their deck-box name goes with them (the user, 1 Dec 2026: a wrong player
+    // taken out left theirs behind).
+    await _clPatch({ players: left, [`chars/${_clKey(ds.clX)}`]: null });
   } else if (ds.clStop !== undefined) {
     await _clPatch({ status: 'stopped', stopped: Date.now() });
   } else if (ds.clResume !== undefined) {
