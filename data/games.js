@@ -1871,6 +1871,7 @@ const GIANNIS_GAMES = {
   351040:{name:"Ready Set Bet",bggId:351040,year:2022,complexity:1.33,players:"2-9",playTime:"60 min",bggRating:7.5},
   256680:{name:"Return to Dark Tower",bggId:256680,year:2022,complexity:2.65,players:"1-4",playTime:"120 min",bggRating:8.2},
   104363:{name:"Rex: Final Days of an Empire",bggId:104363,year:2012,complexity:3.3,players:"3-6",playTime:"180 min",bggRating:7.0},
+  232979:{name:"Richard the Lionheart",bggId:232979,year:2017,complexity:2.29,players:"2-6",playTime:"90 min",bggRating:7.0},
   118695:{name:"Riff Raff",bggId:118695,year:2012,complexity:1.19,players:"2-4",playTime:"30 min",bggRating:6.9},
   30658:{name:"Rise of Empires",bggId:30658,year:2009,complexity:3.54,players:"2-5",playTime:"150 min",bggRating:7.0},
   205896:{name:"Rising Sun",bggId:205896,year:2018,complexity:3.3,players:"3-5",playTime:"120 min",bggRating:7.8},
