@@ -17,7 +17,10 @@ hand-placed cubbies, and his BGG collection doesn't match it. Instead, a game
 that newly appears among his owned games on BGG (johnstiv) is added as a "new
 arrival": on no shelf yet (row 0), shown first in the library, waiting to be
 placed. What BGG listed last time is kept in tools/owned-baseline.json; the
-first run only records it. A shelf game he marks "Previously owned" on BGG
+first run only records it. A game he marks "It arrived" in the app (a
+backing: Library → Backed) becomes a new arrival the same way, once, even if
+BGG doesn't list it as owned (the user, 4 Dec 2026); the baseline keeps the
+ones done, so one sold later doesn't come back. A shelf game he marks "Previously owned" on BGG
 (and doesn't own again) leaves GAMES for EXTRA_GAMES' sold section, so its
 plays keep their details, and any Board South votes for it go too. BGG's
 "owned" alone can't say a game left: many shelf games aren't marked owned.
@@ -240,25 +243,56 @@ def shelf_line(gid, d, taken):
 
 
 NEW_ARRIVALS_HEAD = '  // ── New arrivals: owned on BGG, not on a shelf yet (row 0) ──'
+SHELF_PLAYER = 'Στιβ'          # the player whose account's backings fill GAMES
+ARRIVED_KEY = 'arrivedBackings'
+NOT_BGG = 9000000              # data/backed.js's made-up ids (no BGG page)
+
+
+def arrived_backings():
+    """The games Στιβ marked "It arrived" in the app: backing/{bggId}/{uid}
+    with arrived, uid being his account (users/{uid}.player). None when
+    Firebase can't be read."""
+    try:
+        s1, users = curl(f'{FIREBASE}/users.json', timeout=10)
+        s2, backing = curl(f'{FIREBASE}/backing.json', timeout=10)
+    except RuntimeError:
+        return None
+    if s1 != 200 or s2 != 200:
+        return None
+    uids = {uid for uid, u in (json.loads(users) or {}).items() if isinstance(u, dict) and u.get('player') == SHELF_PLAYER}
+    out = set()
+    for gid, by in (json.loads(backing) or {}).items():
+        if not str(gid).isdigit() or int(gid) >= NOT_BGG or not isinstance(by, dict):
+            continue
+        if any(uid in uids and isinstance(e, dict) and e.get('s') == 'backed' and e.get('arrived') for uid, e in by.items()):
+            out.add(int(gid))
+    return out
 
 
 def new_arrivals(token, src):
-    """(games now owned on BGG, True on the first run, new GAMES lines)."""
+    """(games now owned on BGG, True on the first run, new GAMES lines,
+    the arrived backings handled so far)."""
     owned = owned_games(SHELF_OWNER, token)
     if not owned:
         raise RuntimeError('the collection came back empty (private, or a BGG hiccup)')
     try:
         with open(BASELINE_FILE, encoding='utf-8') as f:
-            before = set(json.load(f).get(SHELF_OWNER, []))
+            base = json.load(f)
+        before = set(base.get(SHELF_OWNER, []))
+        done = set(base.get(ARRIVED_KEY, []))
     except FileNotFoundError:
-        before = None
+        before, done = None, set()
     block = re.search(r'const GAMES = \[\n(.*?)\n\];', src, re.S).group(1)
     on_shelf = {int(x) for x in re.findall(r'bggId:(\d+)', block)}
     taken = set(re.findall(r'\bid:"([^"]+)"', block))
     fresh = [] if before is None else sorted(set(owned) - before - on_shelf)
+    arrived = arrived_backings()
+    if arrived is not None:
+        fresh = sorted(set(fresh) | (arrived - done - on_shelf))
+        done |= arrived
     details = thing_details(fresh, token) if fresh else {}
     lines = [shelf_line(gid, details[gid], taken) for gid in fresh if gid in details and details[gid]['name']]
-    return set(owned), before is None, lines
+    return set(owned), before is None, lines, done
 
 
 def read_votes(path):
@@ -690,7 +724,7 @@ def main():
     label = f'GAMES ({SHELF_OWNER})'
     owned_now = None
     try:
-        owned_now, first, lines = new_arrivals(token, src)
+        owned_now, first, lines, arrived_done = new_arrivals(token, src)
         if first:
             say(f'{label}: noted what BGG lists as owned ({len(owned_now)} games); games added from now on become new arrivals')
         elif lines:
@@ -707,7 +741,7 @@ def main():
             print(f'{label}: no new games')
         if not dry:
             with open(BASELINE_FILE, 'w', encoding='utf-8') as f:
-                json.dump({SHELF_OWNER: sorted(owned_now)}, f)
+                json.dump({SHELF_OWNER: sorted(owned_now), ARRIVED_KEY: sorted(arrived_done)}, f)
                 f.write('\n')
             if auto:
                 git('add', BASELINE_FILE)

@@ -145,9 +145,10 @@ function _lpLastSitting() {
 }
 function _lpNow() { const d = new Date(); return `${_lpPad(d.getHours())}:${_lpPad(d.getMinutes())}:${_lpPad(d.getSeconds())}`; }
 
-// People the viewer would rather see less of (You → Settings): they come last
-// in Log a play's suggestions, still found by typing their name, and suggested
-// as usual on a day they've played together; the Year in Review leaves them
+// People the viewer would rather see less of (You → Settings): never among Log
+// a play's suggestions (the user, 4 Dec 2026: still shown, only lower), last
+// when typing a name finds them, and suggested as usual on a day they've
+// played together; the Year in Review leaves them
 // out (js/wrapped.js). Kept on this device only (localStorage), never in the
 // database or the code.
 const LP_LESS_KEY = 'bgl-lp-less';
@@ -215,6 +216,12 @@ function _lpWithBoardSouth() {
 // you play with as faces. Both are ranked for this play: whoever you played
 // with that day first, then this game, this place, and how near the day your
 // plays together were. Typing is for anyone else.
+// And who's already at the table (the user, 4 Dec 2026: "make these
+// recommendations change as I input more players"): a play counts
+// LP_TOGETHER times more for each of them it had, so the people they play
+// with come up as each one is added; and that day's plays come first only
+// if they had one of them.
+const LP_TOGETHER = 4;
 let _lpCrews = [];   // the tables on show, for their buttons
 function _lpSuggest() {
   const me = _navPlayer();
@@ -228,6 +235,8 @@ function _lpSuggest() {
   const people = new Map(), crews = new Map();
   const less = _lpLess();
   const isLess = (n) => less.has(_lpCanonN(n));
+  const meL = String(me || '').toLowerCase();
+  const chosen = new Set([...inPlay].filter(n => n && n !== meL));
   for (const id in PLAY_HISTORY) for (const p of PLAY_HISTORY[id]) {
     if (!p.date || (me && !p.sc.some(s => s.n === me))) continue;
     const others = p.sc.map(s => s.n).filter(n => n && n !== me && !hidden(n));
@@ -235,19 +244,23 @@ function _lpSuggest() {
     // recent plays count most; this game's and this place's are remembered longer
     const gap = Math.abs(dayNo(p.date) - today);
     const long = Math.exp(-gap / 730);
-    const w = Math.exp(-gap / 120) + (Number(id) === _lp.bggId ? 8 * long : 0)
-      + (place && String(p.l || '').toLowerCase() === place ? 2 * long : 0) + (gap === 0 ? 1000 : 0);
-    // suggested less often: far behind everyone, unless they played together that day
-    for (const n of others) people.set(n, (people.get(n) || 0) + (isLess(n) && gap !== 0 ? w * 0.01 : w));
-    if (others.length < 2) continue;
+    const together = chosen.size ? others.filter(n => chosen.has(n.toLowerCase())).length : 0;
+    const w = (Math.exp(-gap / 120) + (Number(id) === _lp.bggId ? 8 * long : 0)
+      + (place && String(p.l || '').toLowerCase() === place ? 2 * long : 0)
+      + (gap === 0 && (!chosen.size || together) ? 1000 : 0)) * Math.pow(LP_TOGETHER, together);
+    // the people to see less of: only on a day they played together
+    for (const n of others) if (!isLess(n) || gap === 0) people.set(n, (people.get(n) || 0) + w);
+    if (others.length < 2 || (gap !== 0 && others.some(isLess))) continue;
     const key = [...new Set(others)].sort().join('\n');
     const c = crews.get(key) || { names: key.split('\n'), score: 0, plays: 0, sameDay: false };
-    c.score += others.some(isLess) && gap !== 0 ? w * 0.01 : w; c.plays++; c.sameDay = c.sameDay || gap === 0;
+    c.score += w; c.plays++; c.sameDay = c.sameDay || gap === 0;
     crews.set(key, c);
   }
   const outCrews = [...crews.values()]
     .filter(c => c.plays >= 2 || c.sameDay)
     .filter(c => c.names.some(n => !inPlay.has(n.toLowerCase())))
+    // with people at the table already: the tables they sit at
+    .filter(c => !chosen.size || [...chosen].every(n => c.names.some(x => x.toLowerCase() === n)))
     .sort((a, b) => b.score - a.score).slice(0, 2);
   const outPeople = [...people.entries()].filter(([n]) => !inPlay.has(n.toLowerCase()))
     .sort((a, b) => b[1] - a[1]).slice(0, 8).map(x => x[0]);

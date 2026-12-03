@@ -171,6 +171,16 @@ function _backingHas(e, id) {
   return !!(a && e.uid === a.uid && typeof myLibHas === 'function' && myLibHas(id));
 }
 
+// In the signed-in person's BGG collection as the site knows it (Στιβ's isn't
+// kept here: only his shelf, so the link stays for him).
+function _bkInBggCollection(id) {
+  const a = typeof acctMe === 'function' ? acctMe() : null;
+  if (!a) return false;
+  const user = (typeof myBggUser === 'function' && myBggUser()) || '';
+  const C = typeof BGG_COLLECTIONS !== 'undefined' ? BGG_COLLECTIONS : {};
+  const key = Object.keys(C).find(k => k.toLowerCase() === String(user).toLowerCase());
+  return !!(key && C[key][Number(id)]);
+}
 // The player a backer is, as the app shows them now (a rename changes it).
 function _bkPlayerOf(uid) {
   const p = _backPlayer[uid];
@@ -191,6 +201,7 @@ function _bkToolsHtml(id, mine) {
   return `<div class="bk-tools">
       ${!backingRelease(id, mine).rel || mine.relMine ? `<label class="bk-month">Due <input type="month" value="${_escapeHtml(mine.relMine || '')}" data-bk-month="${id}" aria-label="When it's due"></label>` : ''}
       <button type="button" class="lp-textbtn" data-bk-arrived="${id}">${mine.arrived ? 'Not arrived yet' : 'It arrived'}</button>
+      ${mine.arrived && Number(id) < BACKING_NOT_BGG && !_bkInBggCollection(id) ? `<a class="lp-textbtn bk-bgg" href="https://boardgamegeek.com/boardgame/${Number(id)}" target="_blank" rel="noopener">Add on BGG &#8599;</a>` : ''}
     </div>`;
 }
 
@@ -348,9 +359,87 @@ async function setBackingArrived(id) {
   const mine = myBacking(id);
   if (!a || !mine) return;
   const v = !mine.arrived;
-  if (mine.fixed) return _backingPutWhole(id, a, mine, e => { if (v) e.arrived = true; else delete e.arrived; });
-  await acctWrite(`backing/${id}/${a.uid}/arrived`, v ? 'PUT' : 'DELETE', v || undefined);
-  if (v) mine.arrived = true; else delete mine.arrived;
+  if (mine.fixed) await _backingPutWhole(id, a, mine, e => { if (v) e.arrived = true; else delete e.arrived; });
+  else {
+    await acctWrite(`backing/${id}/${a.uid}/arrived`, v ? 'PUT' : 'DELETE', v || undefined);
+    if (v) mine.arrived = true; else delete mine.arrived;
+  }
+  let where = null;
+  try { where = await _bkToShelf(id, mine, v); } catch (e) { console.warn('Backed game: not put on the shelf', e); }
+  if (v && typeof _acctToast === 'function') {
+    _acctToast(where === 'shelf' ? 'On your shelf as a new arrival.\nBGG doesn\'t let apps add to a collection: "Add on BGG" opens its page.'
+      : where === 'mine' ? 'Added to My games.' : 'Marked as arrived.', 6000);
+  }
+}
+
+// ── "It arrived": on the backer's shelf at once (the user, 4 Dec 2026) ──
+// Στιβ's shelf is GAMES (data/games.js): the BGG sync (tools/sync-collections.py,
+// every 6 hours) adds a game he marks arrived as a new arrival for good. Till
+// then it's put there on this phone, kept until GAMES has it. Anyone signed
+// in with a list of their own gets it in My games. (Δημητρης's shelf follows
+// his BGG collection, so it's there once he adds it on BGG.)
+const BK_SHELF_PENDING = 'bgl-arrived-shelf';
+const _bkAddedHere = new Set();   // put in My games by "It arrived" this visit (undone by "Not arrived yet")
+function _bkPending() { try { return JSON.parse(localStorage.getItem(BK_SHELF_PENDING) || '{}') || {}; } catch (_) { return {}; } }
+function _bkPendingSave(o) {
+  try { if (Object.keys(o).length) localStorage.setItem(BK_SHELF_PENDING, JSON.stringify(o)); else localStorage.removeItem(BK_SHELF_PENDING); } catch (_) {}
+}
+const _bkOnShelf = (id) => GAMES.some(g => g.bggId === Number(id));
+// At load: the arrivals the sync hasn't brought yet.
+(function backingShelfPending() {
+  if (typeof GAMES === 'undefined') return;
+  const o = _bkPending();
+  let changed = false;
+  for (const id in o) {
+    if (!o[id] || _bkOnShelf(id)) { delete o[id]; changed = true; } else GAMES.push(o[id]);
+  }
+  if (changed) _bkPendingSave(o);
+})();
+// A GAMES entry like the sync's new arrivals (row 0: on no shelf yet).
+async function _bkShelfEntry(id, mine) {
+  let b = null;
+  try { b = typeof bggThing === 'function' ? await bggThing(id) : null; } catch (_) { b = null; }
+  const known = (typeof findGameByBggId === 'function' && findGameByBggId(id)) || backingListed(id) || {};
+  const w = (b && b.weight) || Number(known.complexity) || 0;
+  const d = new Date();
+  const mech = (b && b.mechanics) || known.mechanics || [];
+  return {
+    id: `arrived_${id}`, name: (b && b.name) || mine.name || known.name || `Game #${id}`, bggId: id,
+    year: (b && b.year) || known.year || null, designer: b && b.designers ? b.designers.slice(0, 3).join(', ') : (known.designer || ''),
+    row: 0, col: 0, newArrival: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+    categories: mech.includes('Cooperative Game') ? ['Co-op'] : [], players: (b && b.players) || known.players || '',
+    playTime: (b && b.playTime) || known.playTime || '', complexity: w, bggRating: b && b.rating ? Math.round(b.rating * 10) / 10 : (known.bggRating || null),
+    spineColor: ['#2e3a6e', '#2e5a7a', '#2e7a73', '#3a6e3a', '#3b7a4f', '#444b6e', '#5a2e7a', '#6e2e2e', '#6e4a2e', '#7a2e52', '#7a3b2e', '#7a6b2e'][id % 12],
+    boxSize: w >= 3.5 ? 'xl' : w >= 2.5 ? 'lg' : w >= 1.8 ? 'md' : 'sm', mechanics: mech.slice(0, 6), description: '',
+    urlImage: (b && (b.image || b.img)) || mine.img || known.urlImage || null, pendingArrival: true,
+  };
+}
+// → 'shelf' | 'mine' | null: where it went (or came off, when on is false).
+async function _bkToShelf(id, mine, on) {
+  const a = acctMe();
+  id = Number(id);
+  if (!a || !(id > 0) || id >= BACKING_NOT_BGG) return null;
+  if (_acctDisplay(a.player) === ACCT_OWNERS.stiv) {
+    const o = _bkPending();
+    if (on) {
+      if (_bkOnShelf(id)) return 'shelf';
+      const g = await _bkShelfEntry(id, mine);
+      o[id] = g;
+      GAMES.push(g);
+    } else {
+      if (!o[id]) return null;
+      const i = GAMES.findIndex(g => g.bggId === id && g.pendingArrival);
+      if (i >= 0) GAMES.splice(i, 1);
+      delete o[id];
+    }
+    _bkPendingSave(o);
+    if (typeof _libRedraw === 'function') _libRedraw();
+    return 'shelf';
+  }
+  if (typeof myLibActive !== 'function' || !myLibActive()) return null;
+  if (on && !myLibHas(id)) { await myLibAdd(id, { name: mine.name, img: mine.img }); _bkAddedHere.add(id); return 'mine'; }
+  if (!on && _bkAddedHere.has(id)) { await myLibRemove(id); _bkAddedHere.delete(id); }
+  return null;
 }
 
 // Clicks anywhere (Trending's list and the game sheet). Caught before the
