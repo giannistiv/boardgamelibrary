@@ -1758,6 +1758,7 @@ const GIANNIS_GAMES = {
   364640:{name:"Merchants Cove: Master Craft",bggId:364640,year:2025,complexity:3.33,players:"1-5",playTime:"90 min",bggRating:8.1},
   286985:{name:"Merchants Cove: The Innkeeper",bggId:286985,year:2021,complexity:2.83,players:"1-5",playTime:"90 min",bggRating:7.7},
   286986:{name:"Merchants Cove: The Oracle",bggId:286986,year:2021,complexity:2.33,players:"1-5",playTime:"90 min",bggRating:7.9},
+  300217:{name:"Merchants of the Dark Road",bggId:300217,year:2022,complexity:3.27,players:"1-4",playTime:"120 min",bggRating:7.3},
   230933:{name:"Merlin",bggId:230933,year:2017,complexity:3.1,players:"2-4",playTime:"75 min",bggRating:7.1},
   238799:{name:"Messina 1347",bggId:238799,year:2021,complexity:3.61,players:"1-4",playTime:"140 min",bggRating:7.5},
   357010:{name:"Mind MGMT: Secret Missions",bggId:357010,year:2021,players:"1-5",bggRating:7.9},

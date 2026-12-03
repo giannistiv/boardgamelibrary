@@ -109,6 +109,14 @@ const _pxMe = (n, me, meCanon) => n === me || (typeof _origCanon === 'function' 
 const _pxNum = (x) => (Math.round(x * 10) / 10).toLocaleString('en');
 
 // ── Where the points come from ──
+// The winners' points only (the user, 4 Dec 2026): in each play with a score
+// sheet, what share of the winner's points each row gave, then the average
+// of those shares over the plays. A row a winner didn't score in counts as
+// 0%, so the shares add up to 100%; one that takes points away is a share
+// below 0 (of the points scored). A play no one wins (Dorfromantik, a
+// Storyteller's seat…) counts everyone at the table; a shared sheet
+// ("Together") is the table's own score. A co-op loss has no winner, so
+// it's left out.
 // A game with a different sheet for each scenario (Welcome to the Moon's
 // Adventures) gets this per scenario on its own board (opts.scenario: the
 // plays given are one scenario's; opts.min: fewest scored plays to show).
@@ -117,49 +125,59 @@ function buildPointsHtml(game, plays, opts) {
   if (!one && typeof SCORESHEET_VARS !== 'undefined' && SCORESHEET_VARS[game.bggId]) return '';
   if (!plays || plays.length < min) return '';
   const id = game.bggId;
-  const me = typeof _ptViewer === 'function' ? _ptViewer() : null;
-  const meCanon = me && typeof _origCanon === 'function' ? _origCanon(me) : me;
-  const cats = new Map();   // category → { all: [], mine: [], best: {v, n, date} }
-  let n = 0, mineN = 0;
+  const canon = (n) => (typeof _origCanon === 'function' ? _origCanon(n) : n);
+  const cats = new Map();   // category → { share: sum of shares, pts: sum of points, best: {v, n, date} }
+  let n = 0, wins = 0;
   for (const p of plays) {
     const pts = playPointsOf(id, p);
     if (!pts) continue;
-    n++;
-    let mineHere = false;
-    for (const cat in pts) {
-      const c = cats.get(cat) || { all: [], mine: [], best: null };
-      for (const who in pts[cat]) {
-        const v = Number(pts[cat][who]);
-        if (!isFinite(v)) continue;
-        c.all.push(v);
-        if (me && _pxMe(who, me, meCanon)) { c.mine.push(v); mineHere = true; }
-        if (!c.best || Math.abs(v) > Math.abs(c.best.v)) c.best = { v, n: who, date: p.date };
-      }
-      cats.set(cat, c);
+    const people = new Set();
+    for (const cat in pts) for (const who in pts[cat]) people.add(who);
+    let whose;
+    if (people.has('Together')) whose = ['Together'];
+    else {
+      const open = typeof isNoResultPlay === 'function' && isNoResultPlay(p);
+      const won = new Set((p.sc || []).filter(s => s && (open || s.w)).map(s => canon(s.n)));
+      whose = [...people].filter(who => won.has(canon(who)));
     }
-    if (mineHere) mineN++;
+    let used = 0;
+    for (const who of whose) {
+      let scored = 0;
+      for (const cat in pts) { const v = Number(pts[cat][who]); if (isFinite(v) && v > 0) scored += v; }
+      if (scored <= 0) continue;
+      used++;
+      for (const cat in pts) {
+        const v = Number(pts[cat][who]);
+        if (!isFinite(v) || !v) continue;
+        const c = cats.get(cat) || { share: 0, pts: 0, best: null };
+        c.share += v / scored;
+        c.pts += v;
+        if (!c.best || Math.abs(v) > Math.abs(c.best.v)) c.best = { v, n: who, date: p.date };
+        cats.set(cat, c);
+      }
+    }
+    if (used) { n++; wins += used; }
   }
   if (n < min || !cats.size) return '';
-  const avg = (a) => a.reduce((s, x) => s + x, 0) / a.length;
-  const yours = mineN >= Math.min(2, min);
-  const rows = [...cats.entries()].filter(([, c]) => c.all.length)
-    .map(([cat, c]) => ({ cat, all: avg(c.all), mine: c.mine.length ? avg(c.mine) : null, best: c.best }))
-    .sort((a, b) => Math.abs(yours ? b.mine || 0 : b.all) - Math.abs(yours ? a.mine || 0 : a.all));
-  const top = Math.max(...rows.map(r => Math.abs(yours && r.mine != null ? r.mine : r.all)), 1);
+  const rows = [...cats.entries()]
+    .map(([cat, c]) => ({ cat, share: c.share / wins, pts: c.pts / wins, best: c.best }))
+    .sort((a, b) => Math.abs(b.share) - Math.abs(a.share));
+  const top = Math.max(...rows.map(r => Math.abs(r.share)), 0.01);
+  const pct = (x) => { const v = Math.round(Math.abs(x) * 100); return `${x < 0 ? '&minus;' : ''}${v || (x ? '&lt;1' : 0)}%`; };
   const esc = _escapeHtml;
   const SHOW = 12;
+  const whom = `${n} play${n !== 1 ? 's' : ''} with a score sheet${wins > n ? ` (${wins} winners)` : ''}`;
   return `
         <div class="gi-block">
           <div class="gr-title">Where the points come from</div>
-          <div class="gi-sub">From the score sheets of ${n} play${n !== 1 ? 's' : ''}${yours ? `, ${mineN} of them yours: your average in each, then everyone&rsquo;s` : ': the average in each'}.</div>
+          <div class="gi-sub">Only the winners, in ${whom}: the average share of a winner&rsquo;s points from each, then the average points.</div>
           ${rows.slice(0, SHOW).map(r => {
-            const v = yours && r.mine != null ? r.mine : r.all;
-            const tip = `${r.cat}: ${yours && r.mine != null ? `you ${_pxNum(r.mine)}, ` : ''}everyone ${_pxNum(r.all)}${r.best ? ` · most in one play: ${_pxNum(r.best.v)} (${r.best.n})` : ''}`;
+            const tip = `${r.cat}: ${pct(r.share).replace('&minus;', '-').replace('&lt;', '<')} of a winner's points on average, ${_pxNum(r.pts)} points${r.best ? ` · most in one win: ${_pxNum(r.best.v)} (${r.best.n})` : ''}`;
             return `
-          <div class="pt-p sp-row${v < 0 ? ' neg' : ''}" title="${esc(tip)}">
+          <div class="pt-p sp-row${r.share < 0 ? ' neg' : ''}" title="${esc(tip)}">
             <span class="pt-p-name">${esc(r.cat)}</span>
-            <span class="pt-p-bar"><i style="width:${Math.max(3, Math.round((Math.abs(v) / top) * 100))}%"></i></span>
-            <span class="pt-p-val">${_pxNum(v)}${yours ? `<small> &middot; ${r.mine != null ? 'all ' : ''}${_pxNum(r.all)}</small>` : ''}</span>
+            <span class="pt-p-bar"><i style="width:${Math.max(3, Math.round((Math.abs(r.share) / top) * 100))}%"></i></span>
+            <span class="pt-p-val">${pct(r.share)}<small> &middot; ${_pxNum(r.pts)}</small></span>
           </div>`;
           }).join('')}
           ${rows.length > SHOW ? `<div class="pt-game-more">+${rows.length - SHOW} more</div>` : ''}

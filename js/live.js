@@ -15,7 +15,9 @@
 // what comes to the others.
 // A new version of the app (a deploy) is noticed when it comes back to the
 // front after a while: it reloads by itself when nothing is open, else it
-// offers to. The app added to the Home Screen has no reload button, so there
+// offers to. It only offers for a change to the app itself, once per
+// version and at most every 6 hours (the user, 4 Dec 2026: too often); new
+// data alone (the BGG sync, every 6 hours) waits for the next reload. The app added to the Home Screen has no reload button, so there
 // a pull down at the top reloads it.
 
 const LIVE_NODES = ['importedPlays', 'plays'];
@@ -215,6 +217,9 @@ function _liveStamps(html) {
   return [...String(html).matchAll(/(?:src|href)="([^"]+\?v=[0-9a-f]+)"/g)].map(m => m[1]).sort().join('|');
 }
 let _liveUpdateShown = false;
+const LIVE_OFFER_KEY = 'bgl-update-offered', LIVE_OFFER_GAP = 6 * 3600e3;
+// the app's own files (data/ is what the BGG sync changes)
+const _liveCode = (stamps) => stamps.split('|').filter(u => !/^(?:\.\/)?data\//.test(u)).join('|');
 async function _liveCheckVersion(away) {
   try {
     const res = await fetch(`./?check=${Date.now()}`, { cache: 'no-store' });
@@ -223,7 +228,12 @@ async function _liveCheckVersion(away) {
     const ours = _liveStamps(document.documentElement.outerHTML);
     if (!theirs || theirs === ours) return;
     if (away > 10 * 60e3 && !_liveBusy()) { location.reload(); return; }   // like opening the app afresh
-    if (_liveUpdateShown) return;
+    const code = _liveCode(theirs);
+    if (_liveUpdateShown || code === _liveCode(ours)) return;
+    let last = null;
+    try { last = JSON.parse(localStorage.getItem(LIVE_OFFER_KEY) || 'null'); } catch (_) { last = null; }
+    if (last && (last.v === code || Date.now() - (Number(last.at) || 0) < LIVE_OFFER_GAP)) return;
+    try { localStorage.setItem(LIVE_OFFER_KEY, JSON.stringify({ v: code, at: Date.now() })); } catch (_) { /* private mode: it can show again */ }
     _liveUpdateShown = true;
     const bar = document.createElement('button');
     bar.type = 'button';
