@@ -74,13 +74,16 @@ def image_url(bgg_id):
     image_id = item.get('imageid')
     if not image_id:
         return None, item.get('name')
-    sizes = get(f'{API}/images/{image_id}').get('images') or {}
+    try:
+        sizes = get(f'{API}/images/{image_id}').get('images') or {}
+    except NotFound:   # some images have no page of sizes (Agricola: Special Edition, 4 Dec 2026)
+        sizes = {}
     time.sleep(DELAY)
     for size in SIZES:
         url = (sizes.get(size) or {}).get('url')
         if url:
             return url, item.get('name')
-    return (item.get('images') or {}).get('previewthumb'), item.get('name')
+    return item.get('imageurl') or (item.get('images') or {}).get('previewthumb'), item.get('name')
 
 
 def save_jpeg(raw, dest):
