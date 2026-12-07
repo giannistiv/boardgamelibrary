@@ -1242,14 +1242,22 @@
   .at-climb span{flex:1;min-width:0;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .at-climb em{font-style:normal;flex-shrink:0;color:var(--text-2);font-weight:700}
   /* 7 Wonders Architects */
-  .w7-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:0.35rem}
-  .w7-c{display:flex;flex-direction:column;gap:0.1rem;padding:0.5rem 0.55rem;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,0.025);min-width:0}
-  .w7-ic{font-size:1.3rem;filter:grayscale(1);opacity:0.5}
-  .w7-c b{font-size:0.84rem}
-  .w7-c span{font-size:0.7rem;color:var(--text-3)}
-  .w7-c small{font-size:0.62rem;color:var(--text-4)}
-  .w7-c.played .w7-ic,.w7-c.won .w7-ic{filter:none;opacity:1}
-  .w7-c.won{border-color:var(--accent-line);background:var(--accent-soft)}
+  .w7-table{width:100%;border-collapse:collapse;font-size:0.82rem;font-variant-numeric:tabular-nums}
+  .w7-table th,.w7-table td{padding:0.38rem 0.3rem;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  .w7-table thead th{font-size:0.66rem;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:var(--text-3)}
+  .w7-table th:first-child{text-align:left;font-weight:600;color:var(--text)}
+  .w7-table thead th:first-child{color:var(--text-3);font-weight:600}
+  .w7-table tbody tr:last-child th,.w7-table tbody tr:last-child td{border-bottom:none}
+  .w7-ic{display:inline-block;width:1.5rem;font-size:1rem}
+  .w7-table tr.won th{color:var(--accent-2)}
+  .w7-none th,.w7-none td{color:var(--text-4)}
+  .w7-none td{text-align:left;font-style:italic;font-size:0.75rem}
+  .w7-none .w7-ic{filter:grayscale(1);opacity:0.45}
+  .w7-table td small{color:var(--text-3);font-size:0.68rem}
+  .w7-rate > span{display:inline-flex;align-items:center;justify-content:flex-end;gap:0.4rem}
+  .w7-bar{display:inline-block;width:2.4rem;height:0.42rem;border-radius:99px;background:rgba(255,255,255,0.07);overflow:hidden}
+  .w7-bar i{display:block;height:100%;border-radius:99px;background:var(--accent)}
+  .w7-sub{margin-top:1rem}
   /* Hanabi */
   .hb-sky{display:block;width:100%;height:auto;border-radius:10px;background:radial-gradient(ellipse at 50% 120%,#1c2340,#070912 70%)}
   .hb-burst line{stroke:var(--c);stroke-width:1.6;stroke-linecap:round;animation:hb-pop 1.2s ease-out both;animation-delay:var(--d);transform-box:fill-box;transform-origin:center}

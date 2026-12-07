@@ -668,14 +668,18 @@ gbRegister(AT_BGGID, {
 // ════════════════════════════ 7 Wonders Architects: the wonders ════════════════════════════
 const W7A_BGGID = 346703;
 const W7A_WONDERS = [['Alexandria', '&#9875;'], ['Babylon', '&#127807;'], ['Ephesus', '&#127963;&#65039;'], ['Giza', '&#128314;'], ['Halicarnassus', '&#9904;&#65039;'], ['Olympia', '&#9889;'], ['Rhodes', '&#128509;']];
+// Two tables (the user, 7 Dec 2026: one card per wonder with your numbers and
+// everyone's in it was messy): your own wonders (from your plays), and
+// everyone's, how often each comes up and how often it wins.
 gbRegister(W7A_BGGID, {
   board: (game, mine, all) => {
     const me = _gbMe();
+    const wonderOf = (s) => W7A_WONDERS.find(([n]) => _gbNorm(n) === _gbNorm(s && s.r));
     const stat = (plays, onlyMe) => {
       const by = {};
-      for (const p of plays) p.sc.forEach((s, i) => {
+      for (const p of plays) (p.sc || []).forEach((s) => {
         if (onlyMe && !(s.n === me || _gbCanon(s.n) === _gbCanon(me))) return;
-        const w = W7A_WONDERS.find(([n]) => _gbNorm(n) === _gbNorm(s.r));
+        const w = wonderOf(s);
         if (!w) return;
         const r = by[w[0]] = by[w[0]] || { n: 0, w: 0, best: null };
         r.n++; if (s.w) r.w++;
@@ -683,15 +687,38 @@ gbRegister(W7A_BGGID, {
       });
       return by;
     };
-    const mineBy = stat(mine, true), allBy = stat(all, false);
-    const cards = W7A_WONDERS.map(([n, ic]) => {
-      const r = mineBy[n], a = allBy[n];
-      return `<div class="w7-c${r ? (r.w ? ' won' : ' played') : ''}"><span class="w7-ic" aria-hidden="true">${ic}</span><b>${n}</b>
-          <span>${r ? `${r.n}&times; · ${r.w} won${r.best != null ? ` · best ${_gbNum(r.best)}` : ''}` : 'not built yet'}</span>
-          ${a ? `<small>everyone: ${Math.round(a.w / a.n * 100)}% won of ${a.n}</small>` : ''}</div>`;
-    }).join('');
+    const pct = (r) => (r && r.n ? Math.round((r.w / r.n) * 100) : null);
+    const name = (n, ic) => `<th scope="row"><span class="w7-ic" aria-hidden="true">${ic}</span>${n}</th>`;
+    const bar = (x) => `<span class="w7-bar"><i style="width:${Math.max(x ? 4 : 0, x)}%"></i></span>`;
+
+    // yours: every wonder, the ones you've built most first
+    const mineBy = stat(mine, true);
     const built = W7A_WONDERS.filter(([n]) => mineBy[n]).length, wonWith = W7A_WONDERS.filter(([n]) => (mineBy[n] || {}).w).length;
-    return `${_gbHead('&#127963;&#65039; The seven wonders', `${wonWith} won with · ${built} built`)}<div class="w7-grid">${cards}</div>`;
+    const yours = W7A_WONDERS.slice().sort((a, b) => ((mineBy[b[0]] || {}).n || 0) - ((mineBy[a[0]] || {}).n || 0)
+      || (pct(mineBy[b[0]]) || 0) - (pct(mineBy[a[0]]) || 0)).map(([n, ic]) => {
+      const r = mineBy[n];
+      if (!r) return `<tr class="w7-none">${name(n, ic)}<td colspan="4">not built yet</td></tr>`;
+      return `<tr class="${r.w ? 'won' : ''}">${name(n, ic)}<td>${r.n}</td><td>${r.w}</td><td>${pct(r)}%</td><td>${r.best != null ? _gbNum(r.best) : '–'}</td></tr>`;
+    }).join('');
+    const yourTable = built
+      ? `<table class="w7-table"><thead><tr><th scope="col">Wonder</th><th scope="col">Played</th><th scope="col">Won</th><th scope="col">Win rate</th><th scope="col">Best</th></tr></thead><tbody>${yours}</tbody></table>`
+      : _gbNote('Your wonders come up here after your first play with one.');
+
+    // everyone's: how often each is at the table, and how often it wins
+    const allBy = stat(all, false);
+    const games = all.filter(p => (p.sc || []).some(wonderOf));
+    let even = 0, seats = 0, table = 0;
+    for (const p of games) { const k = (p.sc || []).length; table += k; (p.sc || []).forEach(s => { if (wonderOf(s)) { even += 1 / k; seats++; } }); }
+    const evenPct = seats ? Math.round((even / seats) * 100) : null;
+    const rows = W7A_WONDERS.filter(([n]) => allBy[n]).sort((a, b) => pct(allBy[b[0]]) - pct(allBy[a[0]]) || allBy[b[0]].n - allBy[a[0]].n).map(([n, ic]) => {
+      const r = allBy[n], x = pct(r);
+      return `<tr>${name(n, ic)}<td>${r.n}<small>${games.length ? ` · ${Math.round((r.n / games.length) * 100)}%` : ''}</small></td><td>${r.w}</td><td class="w7-rate"><span>${bar(x)}<b>${x}%</b></span></td></tr>`;
+    }).join('');
+    const allTable = rows ? `<table class="w7-table w7-all"><thead><tr><th scope="col">Wonder</th><th scope="col">Played</th><th scope="col">Won</th><th scope="col">Win rate</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="gb-note">Everyone&rsquo;s ${games.length} game${games.length === 1 ? '' : 's'} with wonders written down. Played: how many times it was built, and in what share of those games.${evenPct != null ? ` An even chance would be about ${evenPct}% (one winner at a table of ${_gbNum(table / games.length)} on average).` : ''}</div>` : '';
+
+    return `${_gbHead('&#127963;&#65039; Your wonders', `${wonWith} won with · ${built} of 7 built`)}${yourTable}
+      ${allTable ? `<div class="w7-sub">${_gbHead('&#127758; Everyone&rsquo;s wonders', `${seats} built`)}${allTable}</div>` : ''}`;
   },
 });
 
