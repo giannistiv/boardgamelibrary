@@ -265,7 +265,7 @@ function _ssRender() {
             const on = !!cell[n];
             return `<td class="${me(i).trim()}"><button type="button" class="ss-tick${on ? ' on' : ''}" data-ss-tick="${key}" data-p="${i}" aria-pressed="${on}" aria-label="${esc(n)}: ${esc(row.l)}">${on ? '&#10003;' : ''}</button></td>`;
           }
-          return `<td class="${me(i).trim()}"><input class="ss-in" data-ss="${key}" data-p="${i}" value="${esc(cell[n] == null ? '' : cell[n])}" inputmode="decimal" enterkeyhint="next" autocomplete="off" aria-label="${esc(n)}: ${esc(row.l)}"></td>`;
+          return `<td class="${me(i).trim()}"><input class="ss-in" data-ss="${key}" data-p="${i}" value="${esc(cell[n] == null ? '' : cell[n])}" inputmode="decimal" enterkeyhint="next" autocomplete="off" aria-label="${esc(n)}: ${esc(row.l)}"${row.neg || row.t === 'stat' ? ' data-no-minus' : ''}></td>`;
         }).join('')}</tr>`;
       });
     }
@@ -723,3 +723,59 @@ function scoreSheetBreakdown(str, sc) {
 function scoreSheetFilled() {
   return !!(_lp.ss && Object.values(_lp.ss.v).some(c => Object.keys(c).length));
 }
+
+// ── A minus key over the number pad (the user, 7 Dec 2026: Cat in the Box
+// scores below 0, and the phone's number pad has no minus sign) ──
+// While a score is being typed on a touch screen, a −/+ key sits just above
+// the keyboard and turns the number round. A row that only takes points away
+// (row.neg) or counts something (stat) has no use for it.
+(function ssMinusKey() {
+  const SEL = '.ss-in, .lp-score';
+  let key = null, target = null;
+  const touch = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  function place() {
+    if (!key || !target) return;
+    const vv = window.visualViewport;
+    const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    const right = vv ? vv.offsetLeft + vv.width : window.innerWidth;
+    key.style.top = `${Math.round(bottom - key.offsetHeight - 10)}px`;
+    key.style.left = `${Math.round(right - key.offsetWidth - 12)}px`;
+  }
+  function hide() { target = null; if (key) key.hidden = true; }
+  function show(t) {
+    target = t;
+    if (!key) {
+      key = document.createElement('button');
+      key.type = 'button';
+      key.className = 'ss-minus';
+      key.textContent = '\u2212 / +';
+      key.setAttribute('aria-label', 'Minus: turn the number round');
+      // keep the field (and the keyboard): a tap here mustn't take the focus
+      key.addEventListener('pointerdown', (e) => e.preventDefault());
+      key.addEventListener('mousedown', (e) => e.preventDefault());
+      key.addEventListener('click', () => {
+        const t = target;
+        if (!t) return;
+        const v = t.value.trim();
+        t.value = !v ? '-' : /^[-\u2212]/.test(v) ? v.replace(/^[-\u2212]\s*/, '') : `-${v}`;
+        t.dispatchEvent(new Event('input', { bubbles: true }));
+        try { t.setSelectionRange(t.value.length, t.value.length); } catch (_) {}
+        t.focus();
+      });
+      document.body.appendChild(key);
+    }
+    key.hidden = false;
+    place();
+  }
+  document.addEventListener('focusin', (e) => {
+    const t = e.target && e.target.closest ? e.target.closest(SEL) : null;
+    if (t && touch() && !t.hasAttribute('data-no-minus')) show(t); else hide();
+  });
+  document.addEventListener('focusout', () => {
+    setTimeout(() => { const a = document.activeElement; if (!a || !a.matches || !a.matches(SEL)) hide(); }, 0);
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', place);
+    window.visualViewport.addEventListener('scroll', place);
+  }
+})();
