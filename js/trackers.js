@@ -63,7 +63,9 @@ function _skyTeamParse(b) {
   if (!airport) return null;
   const code = airport.split(/[-–—]/)[0].trim().toUpperCase();
   if (!code) return null;
-  return { diff, code }; // diff may be null for old plays without a difficulty
+  // the expansion's rebalanced Haneda is a flight of its own (7 Dec 2026: landing
+  // the base game's Hard Haneda ticked both)
+  return { diff, code, rebal: /rebalanced/i.test(airport) }; // diff may be null for old plays without a difficulty
 }
 function _skyTeamCompleted(plays) {
   const done = new Set();
@@ -76,7 +78,7 @@ function _skyTeamCompleted(plays) {
     // always specify the difficulty, so this fallback never overrides them.
     const diff = parsed.diff || _skyTeamEasiestDiff(parsed.code);
     if (!diff) continue; // unknown airport code
-    done.add(diff + '|' + parsed.code);
+    done.add(diff + '|' + parsed.code + (parsed.rebal ? '+' : ''));
   }
   return done;
 }
@@ -123,16 +125,20 @@ function _skyTeamMapHtml(flights) {
     <div class="sky-cap" aria-live="polite">Tap an airport to see its flights.</div>`;
 }
 
+let _skyCtx = null;     // the board on show: { plays, flights } (for "Another flight")
+let _skyPickN = null;   // the flight the dice picked (its number in the logbook), till it's landed
 function buildSkyTeamHtml(plays) {
   const done = _skyTeamCompleted(plays);
   const total = SKY_TEAM_AIRPORTS.length;
   // every flight in the logbook's order, numbered
-  const flights = SKY_TEAM_AIRPORTS.map((a, i) => ({ ...a, code: a.code.toUpperCase(), n: i + 1, done: done.has(a.diff + '|' + a.code.toUpperCase()) }));
+  const flights = SKY_TEAM_AIRPORTS.map((a, i) => ({ ...a, code: a.code.toUpperCase(), n: i + 1, done: done.has(a.diff + '|' + a.code.toUpperCase() + (/rebalanced/i.test(a.name) ? '+' : '')) }));
   // landed since this device last showed the log: they light up, once
   const fresh = typeof pbFresh === 'function' ? pbFresh(`sky${SKY_TEAM_BGGID}`, flights.filter(f => f.done).map(f => `${f.n}`)) : new Set();
   flights.forEach(f => { f.fresh = fresh.has(`${f.n}`); });
   const doneCount = flights.filter(f => f.done).length;
-  const next = flights.find(f => !f.done && !f.exp) || flights.find(f => !f.done);
+  const picked = _skyPickN && flights.find(f => f.n === _skyPickN && !f.done);
+  const next = picked || flights.find(f => !f.done && !f.exp) || flights.find(f => !f.done);
+  _skyCtx = { plays, flights };
   const groups = { easy: [], medium: [], hard: [], extreme: [] };
   for (const f of flights) groups[f.diff].push(f);
   const rows = ['easy', 'medium', 'hard', 'extreme'].map(diff => {
@@ -157,7 +163,7 @@ function buildSkyTeamHtml(plays) {
           <span class="st-count">${doneCount} / ${total}</span>
         </div>
         ${_skyTeamMapHtml(flights)}
-        ${next ? _skyTeamPassHtml(plays, next) : ''}
+        ${next ? `<div class="sky-pass-wrap">${_skyTeamPassHtml(plays, next)}</div>` : ''}
         ${rows}
         <div class="st-legend"><span class="st-exp-dash"></span> dashed = expansion &middot; numbers follow the logbook</div>
       </div>`;
@@ -174,7 +180,7 @@ function _skyTeamPassHtml(plays, next) {
   const fromName = from ? ((SKY_TEAM_AIRPORTS.find(a => a.code.toUpperCase() === from) || {}).name || '') : '';
   const tries = asc.filter(p => {
     const t = _skyTeamParse(p.b);
-    return t && t.code === next.code && (t.diff || _skyTeamEasiestDiff(t.code)) === next.diff && !(p.sc || []).some(s => s.w);
+    return t && t.code === next.code && !!t.rebal === /rebalanced/i.test(next.name) && (t.diff || _skyTeamEasiestDiff(t.code)) === next.diff && !(p.sc || []).some(s => s.w);
   }).length;
   const last = asc[asc.length - 1];
   const crew = last ? (last.sc || []).map(s => s.n).filter(Boolean) : [typeof _ptViewer === 'function' && _ptViewer()].filter(Boolean);
@@ -199,7 +205,41 @@ function _skyTeamPassHtml(plays, next) {
         <span class="sky-pass-code">${next.code}</span>
         <i class="sky-pass-bars" aria-hidden="true"></i>
       </div>
+    </div>
+    ${_skyTeamPassFoot(plays, next)}`;
+}
+// Under the pass (the user, 7 Dec 2026): how you've done in its class, a
+// flight that fits your record at a tap, and Landed / Crashed in one tap.
+function _skyTeamPassFoot(plays, next) {
+  const diff = SKY_TEAM_DIFFS[next.diff];
+  let n = 0, w = 0;
+  for (const p of plays || []) {
+    const t = _skyTeamParse(p.b);
+    if (!t || (t.diff || _skyTeamEasiestDiff(t.code)) !== next.diff) continue;
+    n++; if ((p.sc || []).some(s => s.w)) w++;
+  }
+  const rec = n ? `In ${diff.label} you&rsquo;ve landed ${w} of your ${n} flight${n === 1 ? '' : 's'}.` : `Your first flight in ${diff.label}.`;
+  const b = `${next.code} - ${next.name}／${diff.label}`;
+  const quick = typeof lpQuickHtml === 'function' ? lpQuickHtml(SKY_TEAM_BGGID, b, `${next.code} ${diff.label}`, ['Landed', 'Crashed'], { bare: true }) : '';
+  const others = _skyTeamPool(next).length;
+  return `<div class="sky-pass-foot">
+      <div class="sky-pass-rec">${rec}${others ? ` <button type="button" class="lp-textbtn" data-sky-another>&#127922; Another flight</button>` : ''}</div>
+      ${quick}
     </div>`;
+}
+// Flights not landed yet, weighted to your record: your hardest class most,
+// the next one up less, easier ones you've skipped too; the expansion's only
+// once you've flown one of them.
+function _skyTeamPool(except) {
+  const C = _skyCtx;
+  if (!C) return [];
+  const order = _ST_DIFF_ORDER;
+  const level = Math.max(0, ...C.flights.filter(f => f.done).map(f => order.indexOf(f.diff)));
+  const expFlown = (C.plays || []).some(p => { const t = _skyTeamParse(p.b); return t && (/rebalanced/i.test(p.b) || SKY_TEAM_AIRPORTS.filter(a => a.code.toUpperCase() === t.code).every(a => a.exp)); });
+  return C.flights.filter(f => !f.done && f !== except && (!except || f.n !== except.n) && (!f.exp || expFlown)).map(f => {
+    const i = order.indexOf(f.diff);
+    return { f, w: i === level ? 3 : i === level + 1 ? 1.5 : i < level ? 2 : 0.5 };
+  });
 }
 
 // Tapping an airport (on the map or in the log) shows its flights and lights them up in both.
@@ -209,6 +249,18 @@ function wireSkyTeam(root) {
   box.dataset.wired = '1';
   const cap = box.querySelector('.sky-cap');
   box.addEventListener('click', (e) => {
+    if (e.target.closest('[data-sky-another]')) {
+      const wrap = box.querySelector('.sky-pass-wrap');
+      const cur = _skyCtx && _skyCtx.flights.find(f => f.n === _skyPickN) || null;
+      const shownN = Number(((wrap && wrap.querySelector('.sky-pass-stub b')) || {}).textContent?.replace(/\D/g, '')) || 0;
+      const pool = _skyTeamPool(_skyCtx.flights.find(f => f.n === shownN) || cur);
+      if (!pool.length || !wrap) return;
+      let r = Math.random() * pool.reduce((a, x) => a + x.w, 0);
+      const pick = (pool.find(x => (r -= x.w) < 0) || pool[pool.length - 1]).f;
+      _skyPickN = pick.n;
+      wrap.innerHTML = _skyTeamPassHtml(_skyCtx.plays, pick);
+      return;
+    }
     const el = e.target.closest('[data-ap]');
     if (!el) return;
     const code = el.dataset.ap;

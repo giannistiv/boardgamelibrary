@@ -116,6 +116,22 @@ function _pbMission(p) {
   return null;
 }
 
+// The scenario field for the next one, written as your last game of it was
+// ("Mission 25" → "Mission 26", "5-4" → "5-5", "Ascension 5／Chapter 3" →
+// "Ascension 5／Chapter 4"; a mission's own title left off).
+function _pbNextB(plays, cell, unit) {
+  const last = (plays || []).filter(p => _pbMission(p)).sort(byPlayOrder).pop();
+  if (last) {
+    const toks = String(last.b).split('／').map(t => t.trim());
+    const i = toks.findIndex(t => PB_CLOCK.test(t) || (PB_MISSION.test(t) && !PB_DIFFICULTY.test(t)));
+    if (i >= 0) {
+      toks[i] = PB_CLOCK.test(toks[i]) ? cell.label : `${(toks[i].match(/^[A-Za-z]+/) || [unit])[0]} ${cell.label}`;
+      return toks.join('／');
+    }
+  }
+  return cell.sub && /-/.test(cell.label) ? cell.label : `${unit} ${cell.label}`;
+}
+
 // `plays` are the ones counted (the viewer's, maybe none); opts.all, everyone's,
 // tell what kind of game it is, so a board can start empty.
 function buildMissionMapHtml(game, plays, opts) {
@@ -231,6 +247,26 @@ function buildMissionMapHtml(game, plays, opts) {
     return drawn ? capOf(nextCell || lastPlayed || cells[0]) : '';
   })();
   const pct = total ? Math.round(won / total * 100) : null;
+  // the next one in one tap (js/log-play.js): co-op mission games, on the game page
+  // (the next for the people of your last game: a second group can be further back)
+  let quick = '';
+  if (!trail && coop && !done && typeof lpQuickHtml === 'function') {
+    const lastP = plays.slice().sort(byPlayOrder).pop();
+    const who = (p) => (p.sc || []).map(sc => sc && sc.n).filter(Boolean).sort().join('\n');
+    const theirs = lastP ? numbered.filter(x => who(x.p) === who(lastP)) : [];
+    let qCell = nextCell;
+    if (theirs.length) {
+      const won = new Set(theirs.filter(x => !isNoResultPlay(x.p, id) && _pbWon(x.p)).map(x => x.m.key));
+      let lw = -1;
+      cells.forEach((c, i) => { if (won.has(c.key)) lw = i; });
+      qCell = cells.slice(lw + 1).find(c => !won.has(c.key)) || null;
+      // the one they last lost, if it's further on (Magic Maze: Scenario 3 lost twice, nothing won yet)
+      const lastTry = theirs.slice().sort((a, b) => byPlayOrder(a.p, b.p)).pop();
+      const li = lastTry ? cells.findIndex(c => c.key === lastTry.m.key) : -1;
+      if (li > lw && !won.has(lastTry.m.key) && (!qCell || li > cells.indexOf(qCell))) qCell = cells[li];
+    }
+    if (qCell) quick = lpQuickHtml(id, _pbNextB(plays, qCell, unit), `${unit} ${qCell.label}`);
+  }
 
   // the Oathsworn campaign page (ilioupoli.js): the trail through the Deepwood, on its own
   if (trail) {
@@ -252,6 +288,7 @@ function buildMissionMapHtml(game, plays, opts) {
       ${coop ? `<div class="pb-stat"><b>${firstTry}</b><span>First-try wins</span></div>
       <div class="pb-stat"><b>${streak}</b><span>Win streak${best > streak ? ` · best ${best}` : ''}</span></div>` : ''}
     </div>`}
+    ${quick}
     ${rows}
     ${id === PB_BOMB ? `<div class="pbd-line"><span><b>${tries}</b> game${tries === 1 ? '' : 's'}</span><span><b>${firstTry}</b> first-try win${firstTry === 1 ? '' : 's'}</span><span><b>${streak}</b> in a row${best > streak ? ` (best ${best})` : ''}</span></div>` : ''}
     ${firstCap ? `<div class="pb-cap" aria-live="polite">${firstCap}</div>` : ''}

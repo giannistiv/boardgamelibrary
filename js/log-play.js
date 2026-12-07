@@ -1295,6 +1295,114 @@ async function _lpDelete() {
   } catch (err) { _lpSay(err.message || 'The delete failed. Try again.'); }
 }
 
+// ── One tap: the next mission logged (the user, 7 Dec 2026: Take Time 102
+// times this year, Bomb Busters 82, Fellowship 60, each through the form) ──
+// A mission board (js/progress-boards.js) or Sky Team's boarding pass
+// (js/trackers.js) shows the next one with Won and Lost. It's logged with the
+// people of your last game of it (their characters and expansions too), on
+// tonight's day and where you are tonight (or where you last played it). A
+// game whose plays have scores opens the form instead. Undo for a few minutes.
+let _lpQuick = null;   // the last one logged this way: { bggId, id, text, at }
+const LP_QUICK_UNDO = 5 * 60000;
+// Your last play of a game, if you're the one signed in.
+function lpQuickLast(bggId) {
+  const a = typeof acctMe === 'function' ? acctMe() : null;
+  const me = typeof _navPlayer === 'function' ? _navPlayer() : null;
+  if (!a || !me) return null;
+  const canon = (n) => (typeof _origCanon === 'function' ? _origCanon(n) : n);
+  if (canon(typeof _acctDisplay === 'function' ? _acctDisplay(a.player) : a.player) !== canon(me)) return null;   // another player picked on this phone
+  const mine = (PLAY_HISTORY[bggId] || []).filter(p => p && Array.isArray(p.sc) && p.sc.some(s => s && canon(s.n) === canon(me)));
+  return mine.length ? mine.slice().sort(byPlayOrder)[mine.length - 1] : null;
+}
+// The block: what's next, with whom, and the buttons. label: "Mission 26".
+// opts.bare: no "Next: …" line (Sky Team's boarding pass says it already).
+function lpQuickHtml(bggId, b, label, words, opts) {
+  const esc = _escapeHtml;
+  const done = _lpQuick && _lpQuick.bggId === Number(bggId) && Date.now() - _lpQuick.at < LP_QUICK_UNDO
+    ? `<div class="lp-qdone">&#10003; Logged: ${esc(_lpQuick.text)}. <button type="button" class="lp-textbtn" data-lp-qundo>Undo</button></div>` : '';
+  const last = lpQuickLast(Number(bggId));
+  if (!last || !b) return done ? `<div class="lp-quick">${done}</div>` : '';
+  const w = words || ['Won', 'Lost'];
+  const names = last.sc.filter(s => s && s.n).map(s => s.n);
+  const me = _navPlayer();
+  const others = names.filter(n => n !== me);
+  // (your three latest plays of it: scores in them, and it's a game for the form)
+  const scored = (PLAY_HISTORY[bggId] || []).filter(p => p.sc.some(s => s.n === me)).sort(byPlayOrder).slice(-3).some(p => p.sc.some(s => String(s.s || '').trim()));
+  const data = `data-lp-qid="${Number(bggId)}" data-lp-qb="${esc(b)}" data-lp-qlabel="${esc(label)}" data-lp-qw="${esc(w.join('|'))}"`;
+  return `<div class="lp-quick">
+      ${done}
+      ${opts && opts.bare ? '' : `<div class="lp-qnext">Next: <b>${esc(label)}</b>${others.length ? ` &middot; with ${others.map(n => esc(String(n).split(/[\s-]/)[0])).join(', ')}` : ' &middot; solo'}</div>`}
+      <div class="lp-qbtns">${scored
+        ? `<button type="button" class="lp-qbtn" data-lp-qform ${data}>Log ${esc(label)}&hellip;</button>`
+        : `<button type="button" class="lp-qbtn won" data-lp-qwon="1" ${data}>&#10003; ${esc(w[0])}</button><button type="button" class="lp-qbtn lost" data-lp-qwon="0" ${data}>&#10007; ${esc(w[1])}</button>`}
+        <button type="button" class="lp-textbtn" data-lp-qform ${data}>Other people&hellip;</button></div>
+    </div>`;
+}
+async function lpQuickLog(bggId, b, won, label, word) {
+  const last = lpQuickLast(bggId);
+  if (!last) return;
+  const sitting = _lpLastSitting();
+  const date = (sitting && sitting.date) || _lpPlayDay();
+  const rec = { bggId: Number(bggId), date, t: lpPlayMoment(date, _lpNow()), b,
+    sc: last.sc.filter(s => s && s.n).map(s => { const o = { n: s.n, w: !!won }; if (s.r) o.r = s.r; return o; }) };
+  const l = (sitting && sitting.l) || last.l;
+  if (l) rec.l = l;
+  const x = typeof playExpansionsOf === 'function' ? playExpansionsOf(Number(bggId), last) : [];
+  if (x.length) rec.x = x.slice(0, 20).map(Number);
+  const r = await logPlaySave(rec);
+  _lpQuick = { bggId: Number(bggId), id: r.id, text: `${label}, ${(word || (won ? 'won' : 'lost')).toLowerCase()}`, at: Date.now() };
+  _lpQuickRedraw(bggId);
+  if (typeof _acctToast === 'function') {
+    if (r.pending) _acctToast('No signal, so it\'s kept on this phone.\nIt goes up by itself when you\'re back online.', 6000);
+    else if (r.moments && r.moments.length) _acctToast([`${label} logged.`, ...r.moments.map(m => `${m.icon} ${m.text}`)].join('\n'), 7000);
+  }
+}
+async function lpQuickUndo() {
+  const q = _lpQuick;
+  if (!q) return;
+  if (q.id.startsWith('local-')) _lpQueueSave(_lpQueue().filter(x => x.key !== q.id));
+  else await acctWrite(`plays/${q.id}`, 'DELETE');
+  delete manualPlaysCache[q.id];
+  _lpUnmerge(q.id);
+  _lpQuick = null;
+  _lpQuickRedraw(q.bggId);
+  if (typeof _acctToast === 'function') _acctToast(`Undone: ${q.text}.`);
+}
+function _lpQuickRedraw(bggId) {
+  const modalOpen = document.getElementById('modal-overlay').classList.contains('open');
+  const g = findGameByBggId(bggId);
+  if (modalOpen && g) { _modalTab = 'plays'; _modalTabFor = g.bggId; openModal(g); }
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-lp-qwon], [data-lp-qform], [data-lp-qundo]');
+  if (!b) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (b.hasAttribute('data-lp-qundo')) {
+    b.disabled = true;
+    try { await lpQuickUndo(); } catch (err) { b.disabled = false; if (typeof _acctToast === 'function') _acctToast(err.message || 'Couldn\'t undo it. Try again.'); }
+    return;
+  }
+  const id = Number(b.dataset.lpQid), sb = b.dataset.lpQb, label = b.dataset.lpQlabel;
+  if (b.hasAttribute('data-lp-qform')) {
+    const last = lpQuickLast(id);
+    const names = last ? last.sc.filter(s => s && s.n).map(s => s.n) : [_navPlayer()];
+    const roles = {};
+    if (last) last.sc.forEach(s => { if (s && s.r) roles[s.n] = s.r; });
+    logPlayWith({ bggId: id, names, roles, b: sb, tab: 'plays' });
+    return;
+  }
+  const box = b.closest('.lp-quick');
+  box.querySelectorAll('button').forEach(x => { x.disabled = true; });
+  b.textContent = 'Saving…';
+  const words = String(b.dataset.lpQw || 'Won|Lost').split('|');
+  try { await lpQuickLog(id, sb, b.dataset.lpQwon === '1', label, words[b.dataset.lpQwon === '1' ? 0 : 1]); }
+  catch (err) {
+    _lpQuickRedraw(id);
+    if (typeof _acctToast === 'function') _acctToast(err.message || 'Not saved. Try again.');
+  }
+}, true);
+
 // Redraw what's on screen with the new play in it.
 function _lpRefresh(bggId) {
   const modalOpen = document.getElementById('modal-overlay').classList.contains('open');
