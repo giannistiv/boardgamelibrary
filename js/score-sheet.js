@@ -337,7 +337,7 @@ function _ssClick(e) {
   if (what === 'live') { _ssLiveStart(); return; }
   if (what === 'livestop') { _ssLiveStop(true); _ssRender(); return; }
   if (what === 'livelink') { _ssLiveShare(b); return; }
-  if (b.dataset.ssMe != null) { _ss.me = Number(b.dataset.ssMe); _ssRender(); return; }
+  if (b.dataset.ssMe != null) { _ss.me = Number(b.dataset.ssMe); _ssRender(); _ssShowMine(); return; }
   if (b.dataset.ssMore != null || b.dataset.ssLess != null) {
     const gi = Number(b.dataset.ssMore != null ? b.dataset.ssMore : b.dataset.ssLess);
     const g = _ss.sheet.g[gi];
@@ -412,6 +412,18 @@ const _ssRemoteKey = (k) => k.replace(/\./g, '_');
 const _ssLink = (code) => `${location.origin}${location.pathname}?sheet=${code}`;
 const _ssLivePath = (rest) => `sheets/${_ssLive.code}${rest || ''}`;
 
+// Counting together on a narrow phone: your own column brought into sight
+// (with many players the table is wider than the screen).
+function _ssShowMine() {
+  const wrap = document.querySelector('#ss-overlay .ss-wrap');
+  const th = wrap && wrap.querySelector('thead th.me');
+  if (!th) return;
+  const corner = wrap.querySelector('thead .ss-corner');
+  const w = wrap.getBoundingClientRect(), r = th.getBoundingClientRect();
+  const left = w.left + (corner ? corner.getBoundingClientRect().width : 0);
+  if (r.right > w.right) wrap.scrollLeft += r.right - w.right + 8;
+  else if (r.left < left) wrap.scrollLeft -= left - r.left + 8;
+}
 function _ssLiveHtml() {
   if (_ss.join) {
     const esc = _escapeHtml;

@@ -704,21 +704,86 @@ function _lpRenderPlayers() {
   _lpRenderSheetBtn();
   if (_lp.bggId) _lpAutoWinner();   // a player gone or added: the stars follow the scores
 }
-// Characters dealt at random (the user, 7 Dec 2026: 7 Wonders Architects): a
-// game with a set list of them gets a 🎲 under the players, giving each a
-// different one at random (another tap, another deal).
+// Characters dealt at random (the user, 7 Dec 2026: 7 Wonders Architects,
+// then "the other games too, but not those that need a combination of fields
+// (Marvel Champions)"): a 🎲 under the players gives each a different one.
+// The list: a game's own, written out here when it's known whole (most
+// boxes); otherwise the characters it's been played with here, one each.
+// Left out: a character made of several picks (hero and aspect, two
+// factions…: a "／" in it), the campaigns that keep a character from game to
+// game, and the games whose roles are secret.
 const LP_ROLE_DECKS = {
   346703: { what: 'wonders', list: () => (typeof W7A_WONDERS !== 'undefined' ? W7A_WONDERS.map(w => w[0]) : []) },   // 7 Wonders Architects
+  338960: { list: ['The Ironclad', 'The Silent', 'The Defect', 'The Watcher'] },                                      // Slay the Spire
+  373106: { what: 'seats', list: ['Pilot', 'Co-Pilot'] },                                                             // Sky Team
+  30549: { what: 'roles', list: ['Contingency Planner', 'Dispatcher', 'Medic', 'Operations Expert', 'Quarantine Specialist', 'Researcher', 'Scientist'] },   // Pandemic
+  348220: { what: 'classes', list: ['Driller', 'Engineer', 'Gunner', 'Scout'] },                                       // Deep Rock Galactic
+  209010: { what: 'champions', list: ['Corki', 'Heimerdinger', 'Tristana', 'Ziggs'] },                                // Mechs vs. Minions
+  199042: { what: 'heroes', list: ['Harry Potter', 'Ron Weasley', 'Hermione Granger', 'Neville Longbottom'] },        // Harry Potter: Hogwarts Battle
+  12333: { what: 'sides', list: ['USA', 'Soviet Union'] },                                                            // Twilight Struggle
+  421006: { what: 'sides', list: ['Free People', 'Sauron'] },                                                         // LotR: Duel for Middle-earth
+  374173: { what: 'sides', list: ['Empire', 'Rebels'] },                                                              // Star Wars: The Deckbuilding Game
+  374595: { what: 'sides', list: ['Shark', 'Octopus'] },                                                              // Kelp: Shark vs Octopus
+  274364: { what: 'sides', list: ['Nixon Administration', 'Washington Post Journalist'] },                           // Watergate
+  233078: { what: 'factions', list: ['The Arborec', 'The Barony of Letnev', 'The Clan of Saar', 'The Embers of Muaat', 'The Emirates of Hacan',
+    'The Federation of Sol', 'The Ghosts of Creuss', 'The L1Z1X Mindnet', 'The Mentak Coalition', 'The Naalu Collective', 'The Nekro Virus',
+    "Sardakk N'orr", 'The Universities of Jol-Nar', 'The Winnu', 'The Xxcha Kingdom', 'The Yin Brotherhood', 'The Yssaril Tribes',
+    'The Argent Flight', 'The Empyrean', 'The Mahact Gene-Sorcerers', 'The Naaz-Rokha Alliance', 'The Nomad', 'The Titans of Ul', "The Vuil'raith Cabal"] },   // Twilight Imperium 4 + Prophecy of Kings
 };
+// what the button calls them, for a list taken from the plays
+const LP_ROLE_WHAT = { 162886: 'spirits', 256382: 'villains', 361545: 'factions', 216132: 'clans', 270844: 'clans', 331106: 'schools',
+  62219: 'species', 316554: 'leaders', 312484: 'leaders', 321608: 'classes', 360899: 'sides', 403150: 'powers', 175155: 'factions' };
+const LP_ROLE_SKIP = new Set([
+  295770, 291457, 393672, 161936, 245655, 266507, 241451, 390092, 280794, 205637, 359609, 358320, 365670, 180263,
+  285192, 268504, 251661, 262201, 403495, 340325,   // campaigns: a character kept from game to game
+  240980, 3955, 143741, 37111, 284653, 218074, 291847, 402276,   // secret roles, or one against the rest
+]);
+const _lpDeckCache = {};
 function _lpRoleDeck() {
-  const d = _lp && LP_ROLE_DECKS[Number(_lp.bggId)];
-  return d && d.list().length ? d : null;
+  const id = Number(_lp && _lp.bggId);
+  if (!id || LP_ROLE_SKIP.has(id)) return null;
+  const own = LP_ROLE_DECKS[id];
+  if (own) {
+    const list = typeof own.list === 'function' ? own.list() : own.list;
+    return list.length ? { what: own.what || 'characters', list } : null;
+  }
+  if (_lpDeckCache[id] && _lpDeckCache[id].n === (PLAY_HISTORY[id] || []).length) return _lpDeckCache[id].deck;
+  const st = STORYTELLER_GAMES.get(id);
+  const by = new Map();   // spelling → times played
+  let seats = 0, combos = 0;
+  for (const p of PLAY_HISTORY[id] || []) for (const s of p.sc || []) {
+    const r = String((s && s.r) || '').trim();
+    if (!r || r === st) continue;
+    seats++;
+    if (/[／/+&]/.test(r)) { combos++; continue; }
+    by.set(r, (by.get(r) || 0) + 1);
+  }
+  // one character however it was typed: "Panuk" and "Panuk Clan", "Mist" and "Myst"
+  const key = (r) => r.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\b(the|clan|of)\b/g, '').replace(/[^\p{L}\p{N}]/gu, '');
+  const near = (a, b) => {
+    if (a === b) return true;
+    if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) return false;
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    const ra = a.slice(i), rb = b.slice(i);
+    return ra.slice(1) === rb.slice(1) || ra.slice(1) === rb || ra === rb.slice(1);
+  };
+  const groups = [];   // { k, n, spell: {name: n} }
+  for (const [r, n] of [...by.entries()].sort((a, b) => b[1] - a[1])) {
+    const k = key(r), g = groups.find(x => near(x.k, k));
+    if (g) { g.n += n; g.spell[r] = n; } else groups.push({ k, n, spell: { [r]: n } });
+  }
+  const list = groups.sort((a, b) => b.n - a.n)
+    .map(e => Object.entries(e.spell).sort((a, b) => b[1] - a[1] || (/[A-Z]/.test(b[0][0]) ? 1 : 0) - (/[A-Z]/.test(a[0][0]) ? 1 : 0))[0][0]);
+  const deck = seats >= 4 && list.length >= 2 && combos <= seats * 0.2 ? { what: LP_ROLE_WHAT[id] || 'characters', list } : null;
+  _lpDeckCache[id] = { n: (PLAY_HISTORY[id] || []).length, deck };
+  return deck;
 }
 function _lpDealRoles() {
   const d = _lpRoleDeck();
   if (!d) return;
   _lpSyncPlayers();
-  const deck = d.list().slice();
+  const deck = d.list.slice();
   const rnd = (n) => { const a = new Uint32Array(1); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : (a[0] = Math.random() * 2 ** 32); return a[0] % n; };
   for (let i = deck.length - 1; i > 0; i--) { const j = rnd(i + 1); [deck[i], deck[j]] = [deck[j], deck[i]]; }
   let k = 0;
