@@ -724,52 +724,116 @@ function scoreSheetFilled() {
   return !!(_lp.ss && Object.values(_lp.ss.v).some(c => Object.keys(c).length));
 }
 
-// ── A minus key over the number pad (the user, 7 Dec 2026: Cat in the Box
-// scores below 0, and the phone's number pad has no minus sign) ──
-// While a score is being typed on a touch screen, a −/+ key sits just above
-// the keyboard and turns the number round. A row that only takes points away
-// (row.neg) or counts something (stat) has no use for it.
-(function ssMinusKey() {
+// ── Typing a score on a phone: a bar over the keyboard ──
+// (the user, 7 Dec 2026) The phone's number pad has no minus sign, and Cat
+// in the Box (and more) goes below 0: the bar's −/+ key turns the number
+// round. A row that only takes points away (row.neg) or counts something
+// (stat) has no use for it. And the keyboard pushed the players' names off
+// the top, so you couldn't see whose box it was: the bar names them (and the
+// row), and the score sheet shrinks to the part of the screen above it, so
+// its names row (sticky) stays in sight.
+(function ssKeyboardBar() {
   const SEL = '.ss-in, .lp-score';
-  let key = null, target = null;
+  let bar = null, who = null, key = null, target = null;
   const touch = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  function label(t) {
+    if (t.matches('.ss-in')) {
+      const name = (typeof _ss !== 'undefined' && _ss && _ss.names) ? _ss.names[Number(t.dataset.p)] : '';
+      const th = t.closest('tr') && t.closest('tr').querySelector('.ss-lab');
+      let row = '';
+      if (th) { const c = th.cloneNode(true); c.querySelectorAll('.ss-hint, small').forEach(x => x.remove()); row = c.textContent.replace(/\s+/g, ' ').trim(); }
+      return [name, row].filter(Boolean);
+    }
+    const r = t.closest('.lp-prow');
+    const n = r && r.querySelector('.lp-pn');
+    return [n ? n.textContent.trim() : '', 'score'].filter(Boolean);
+  }
+  // the sheet: fitted above the bar, where the keyboard leaves room
+  function fit() {
+    const ov = document.getElementById('ss-overlay');
+    if (!ov) return;
+    if (!target || !target.matches('.ss-in') || !bar || bar.hidden) {
+      ov.style.top = ov.style.height = ov.style.bottom = '';
+      ov.classList.remove('ss-typing');
+      return;
+    }
+    const vv = window.visualViewport;
+    const top = vv ? vv.offsetTop : 0, h = (vv ? vv.height : window.innerHeight) - bar.offsetHeight;
+    ov.style.top = `${Math.round(top)}px`;
+    ov.style.bottom = 'auto';
+    ov.style.height = `${Math.max(160, Math.round(h))}px`;
+    ov.classList.add('ss-typing');
+    // the phone may scroll the frame itself to show the box: only the table scrolls
+    ov.scrollTop = 0;
+    const sheet = ov.querySelector('.lp-sheet');
+    if (sheet) sheet.scrollTop = 0;
+  }
+  // the box in sight inside the table, clear of its sticky names row and totals
+  function reveal(t) {
+    const wrap = t.closest('.ss-wrap');
+    if (!wrap) return;
+    const w = wrap.getBoundingClientRect(), r = t.getBoundingClientRect();
+    const head = wrap.querySelector('thead'), foot = wrap.querySelector('tfoot');
+    const top = w.top + (head ? head.getBoundingClientRect().height : 0) + 6;
+    const bottom = w.bottom - (foot ? foot.getBoundingClientRect().height : 0) - 6;
+    if (r.top < top) wrap.scrollTop -= top - r.top;
+    else if (r.bottom > bottom) wrap.scrollTop += r.bottom - bottom;
+  }
   function place() {
-    if (!key || !target) return;
+    if (!bar || bar.hidden || !target) return;
     const vv = window.visualViewport;
     const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
-    const right = vv ? vv.offsetLeft + vv.width : window.innerWidth;
-    key.style.top = `${Math.round(bottom - key.offsetHeight - 10)}px`;
-    key.style.left = `${Math.round(right - key.offsetWidth - 12)}px`;
+    bar.style.left = `${Math.round(vv ? vv.offsetLeft : 0)}px`;
+    bar.style.width = `${Math.round(vv ? vv.width : window.innerWidth)}px`;
+    bar.style.top = `${Math.round(bottom - bar.offsetHeight)}px`;
+    fit();
   }
-  function hide() { target = null; if (key) key.hidden = true; }
+  // Log a play's own score box: clear of the bar (its scrolling panel moves up)
+  function above(t) {
+    const limit = bar.getBoundingClientRect().top - 8, r = t.getBoundingClientRect();
+    if (r.bottom <= limit) return;
+    for (let el = t.parentElement; el && el !== document.body; el = el.parentElement) {
+      const oy = getComputedStyle(el).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight) { el.scrollTop += r.bottom - limit; return; }
+    }
+  }
+  function hide() { target = null; if (bar) bar.hidden = true; fit(); }
   function show(t) {
     target = t;
-    if (!key) {
-      key = document.createElement('button');
-      key.type = 'button';
-      key.className = 'ss-minus';
-      key.textContent = '\u2212 / +';
-      key.setAttribute('aria-label', 'Minus: turn the number round');
-      // keep the field (and the keyboard): a tap here mustn't take the focus
-      key.addEventListener('pointerdown', (e) => e.preventDefault());
-      key.addEventListener('mousedown', (e) => e.preventDefault());
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.className = 'ss-kbar';
+      bar.innerHTML = '<span class="ss-kbar-who"></span><button type="button" class="ss-minus" aria-label="Minus: turn the number round">− / +</button>';
+      who = bar.querySelector('.ss-kbar-who');
+      key = bar.querySelector('.ss-minus');
+      // keep the field (and the keyboard): a tap on the bar mustn't take the focus
+      bar.addEventListener('pointerdown', (e) => e.preventDefault());
+      bar.addEventListener('mousedown', (e) => e.preventDefault());
       key.addEventListener('click', () => {
-        const t = target;
-        if (!t) return;
-        const v = t.value.trim();
-        t.value = !v ? '-' : /^[-\u2212]/.test(v) ? v.replace(/^[-\u2212]\s*/, '') : `-${v}`;
-        t.dispatchEvent(new Event('input', { bubbles: true }));
-        try { t.setSelectionRange(t.value.length, t.value.length); } catch (_) {}
-        t.focus();
+        const f = target;
+        if (!f) return;
+        const v = f.value.trim();
+        f.value = !v ? '-' : /^[-−]/.test(v) ? v.replace(/^[-−]\s*/, '') : `-${v}`;
+        f.dispatchEvent(new Event('input', { bubbles: true }));
+        try { f.setSelectionRange(f.value.length, f.value.length); } catch (_) {}
+        f.focus();
       });
-      document.body.appendChild(key);
+      document.body.appendChild(bar);
     }
-    key.hidden = false;
+    const [name, row] = label(t);
+    who.innerHTML = `<b>${_escapeHtml(name || '')}</b>${row ? ` <span>${_escapeHtml(row)}</span>` : ''}`;
+    key.hidden = t.hasAttribute('data-no-minus');
+    bar.hidden = false;
     place();
+    // the box itself in sight, now the sheet is shorter
+    setTimeout(() => {
+      if (target !== t) return;
+      if (t.matches('.ss-in')) { fit(); reveal(t); } else above(t);
+    }, 60);
   }
   document.addEventListener('focusin', (e) => {
     const t = e.target && e.target.closest ? e.target.closest(SEL) : null;
-    if (t && touch() && !t.hasAttribute('data-no-minus')) show(t); else hide();
+    if (t && touch()) show(t); else if (target) hide();
   });
   document.addEventListener('focusout', () => {
     setTimeout(() => { const a = document.activeElement; if (!a || !a.matches || !a.matches(SEL)) hide(); }, 0);

@@ -698,10 +698,35 @@ function _lpRenderPlayers() {
       ${_lp.teams ? `<div class="lp-teams">${_lpTeamNos().map(t => `<button type="button" class="lp-tchip${String(p.tm) === t ? ' on' : ''}" data-lp-team="${i}|${t}" aria-pressed="${String(p.tm) === t}">Team ${t}</button>`).join('')}</div>` : ''}
       ${_lp.roles ? `<input class="lp-input lp-role" value="${esc(p.r || '')}" placeholder="Character, faction, colour…" maxlength="120" aria-label="${esc(p.n)}'s character">${_lpRoleChips(i)}` : ''}
     </div>`).join('') || '<div class="lp-hint">Add the players below.</div>')
-    + (lost ? '<div class="lp-gamewon">&#9760;&#65038; The game won</div>' : '');
+    + (lost ? '<div class="lp-gamewon">&#9760;&#65038; The game won</div>' : '')
+    + (_lpRoleDeck() && _lp.sc.length ? `<button type="button" class="lp-textbtn lp-deal" data-lp-deal>&#127922; ${_lp.sc.some(p => p.r && !isNoResultSeat(p)) ? `Deal the ${_lpRoleDeck().what} again` : `Random ${_lpRoleDeck().what}`}</button>` : '');
   _lpRenderSugg();
   _lpRenderSheetBtn();
   if (_lp.bggId) _lpAutoWinner();   // a player gone or added: the stars follow the scores
+}
+// Characters dealt at random (the user, 7 Dec 2026: 7 Wonders Architects): a
+// game with a set list of them gets a 🎲 under the players, giving each a
+// different one at random (another tap, another deal).
+const LP_ROLE_DECKS = {
+  346703: { what: 'wonders', list: () => (typeof W7A_WONDERS !== 'undefined' ? W7A_WONDERS.map(w => w[0]) : []) },   // 7 Wonders Architects
+};
+function _lpRoleDeck() {
+  const d = _lp && LP_ROLE_DECKS[Number(_lp.bggId)];
+  return d && d.list().length ? d : null;
+}
+function _lpDealRoles() {
+  const d = _lpRoleDeck();
+  if (!d) return;
+  _lpSyncPlayers();
+  const deck = d.list().slice();
+  const rnd = (n) => { const a = new Uint32Array(1); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : (a[0] = Math.random() * 2 ** 32); return a[0] % n; };
+  for (let i = deck.length - 1; i > 0; i--) { const j = rnd(i + 1); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+  let k = 0;
+  for (const p of _lp.sc) if (!isNoResultSeat(p)) p.r = deck[k++ % deck.length];
+  _lp.roles = true;
+  const rb = document.querySelector('#lp-overlay [data-lp="roles"]');
+  if (rb) rb.textContent = 'Hide characters';
+  _lpRenderPlayers();
 }
 // Characters in one tap (the user, 6 Nov 2026): the ones this game has been
 // played with, the player's own most used first, then everyone's; a character
@@ -934,7 +959,7 @@ function _lpSay(text) {
 async function _lpClick(e) {
   const ov = document.getElementById('lp-overlay');
   if (e.target === ov) { _lpClose(); return; }
-  const b = e.target.closest('[data-lp], [data-lp-game], [data-lp-win], [data-lp-st], [data-lp-del], [data-lp-who], [data-lp-crew], [data-lp-x], [data-lp-team], [data-lp-role], [data-sc-rand]');
+  const b = e.target.closest('[data-lp], [data-lp-game], [data-lp-win], [data-lp-st], [data-lp-del], [data-lp-who], [data-lp-crew], [data-lp-x], [data-lp-team], [data-lp-role], [data-sc-rand], [data-lp-deal]');
   if (!b) return;
   if (b.dataset.scRand) {   // the dice: a random pick for this field
     e.preventDefault();
@@ -1025,6 +1050,7 @@ async function _lpClick(e) {
     return;
   }
   if (b.dataset.lpDel) { _lpSyncPlayers(); _lp.sc.splice(Number(b.dataset.lpDel), 1); _lpRenderPlayers(); _lpRenderLen(); }
+  if (b.hasAttribute('data-lp-deal')) _lpDealRoles();
 }
 
 async function _lpSave() {

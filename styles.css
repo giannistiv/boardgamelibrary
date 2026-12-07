@@ -1472,6 +1472,7 @@
   .lp-x:hover{background:var(--card-2)}
   .lp-role{min-height:44px;font-size:15px}
   .lp-gamewon{align-self:flex-start;padding:0.45rem 0.85rem;border-radius:999px;background:var(--loss-soft);color:var(--loss);font-size:0.85rem;font-weight:600}
+  .lp-deal{align-self:flex-start;font-size:0.9rem}
   .lp-addp{display:flex;gap:0.5rem}
   /* one tap for the people: your usual tables, then faces */
   .lp-sugg{display:flex;flex-direction:column;gap:0.5rem;margin-bottom:0.6rem}
@@ -1510,8 +1511,15 @@
   .ss-table thead .ss-corner{z-index:3;left:0;font-size:0.72rem;color:var(--text-3);vertical-align:bottom}
   .ss-table .ss-lab small{color:var(--text-3);font-weight:400}
   .ss-neg{color:#f87171;margin-right:0.2rem;font-weight:700}
-  .ss-minus{position:fixed;z-index:9500;top:0;left:0;min-width:4.2rem;height:2.6rem;padding:0 0.9rem;border-radius:1.3rem;border:1px solid var(--line-2);background:var(--card,#2a2520);color:var(--text);font:inherit;font-size:1.1rem;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,0.35);touch-action:manipulation}
+  .ss-kbar{position:fixed;z-index:9500;top:0;left:0;width:100%;box-sizing:border-box;display:flex;align-items:center;gap:0.75rem;min-height:3.1rem;padding:0.35rem 0.75rem 0.35rem 1rem;background:var(--card-2);border-top:1px solid var(--line-2);box-shadow:0 -6px 18px rgba(0,0,0,0.3);touch-action:manipulation}
+  .ss-kbar[hidden]{display:none}
+  .ss-kbar-who{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.92rem;color:var(--text-2)}
+  .ss-kbar-who b{color:var(--accent-2);font-weight:700;margin-right:0.25rem}
+  .ss-minus{flex:none;min-width:4.4rem;height:2.4rem;padding:0 0.9rem;border-radius:1.2rem;border:1px solid var(--line-2);background:var(--card-3);color:var(--text);font:inherit;font-size:1.1rem;font-weight:700;touch-action:manipulation}
   .ss-minus[hidden]{display:none}
+  .ss-overlay.ss-typing{padding:0;align-items:stretch}
+  .ss-overlay.ss-typing .lp-sheet{height:100%;max-height:none;border-radius:0}
+  .ss-overlay.ss-typing .lp-foot{display:none}
   .ss-p{min-width:3.9rem;font-weight:600;font-size:0.72rem;color:var(--text-2)}
   .ss-p .lp-avatar{width:30px;height:30px;font-size:0.8rem;margin:0 auto 0.2rem}
   .ss-pn{display:block;max-width:4.4rem;margin:0 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
