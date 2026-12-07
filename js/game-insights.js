@@ -6,91 +6,104 @@
 // "Leadership／Hawkeye" (an aspect and a hero) counts for both.
 function _giRoleTags(r) { return String(r || '').split('／').map(x => x.trim()).filter(Boolean); }
 
+// Two tables (the user, 7 Dec 2026, after the 7 Wonders Architects board: a
+// row with everyone's numbers, your favourite above it and your rows lit up
+// was messy): your characters, from your plays, and everyone's.
+// A game whose own board has its characters leaves them to it.
+const GI_ROLES_ON_BOARD = new Set([346703, 284653]);   // 7 Wonders Architects' wonders, Mind MGMT's two sides
+// Parts of a combined character that are a kind of their own, listed apart.
+const GI_ROLE_GROUPS = { 285774: { label: 'Aspects', tags: ['Aggression', 'Justice', 'Leadership', 'Protection', 'Basic', 'Pool'] } };   // Marvel Champions
+
 function buildRolesHtml(game, plays) {
-  if (!plays || plays.length < 3) return '';
+  if (!plays || plays.length < 3 || GI_ROLES_ON_BOARD.has(Number(game.bggId))) return '';
   const noResult = isNoResultGame(game.bggId);
   const me = _ptViewer();
-  const tags = new Map();   // role → {name, plays, wins, dec, mine, myWins, myDec}
+  const meC = me && typeof _origCanon === 'function' ? _origCanon(me) : me;
+  const isMe = (n) => !!me && (n === me || (typeof _origCanon === 'function' && _origCanon(n) === meC));
+  const group = GI_ROLE_GROUPS[Number(game.bggId)];
+  const inGroup = group ? new Set(group.tags.map(t => t.toLowerCase())) : null;
+  const tags = new Map();   // lower case → {spell: {name: n}, plays, wins, dec, mine, myWins, myDec}
   const sets = new Set();   // which roles were at the table, play by play
-  let withRoles = 0;
+  let withRoles = 0, myPlays = 0, myWithRoles = 0;
   for (const p of plays) {
     let any = false;
+    const mine = p.sc.some(s => s && isMe(s.n));
+    if (mine) myPlays++;
     const dec = isNoResultPlay(p, game.bggId) ? 0 : 1;  // no result: neither won nor lost
-    sets.add(p.sc.flatMap(s => s ? _giRoleTags(s.r) : []).sort().join('\u0000'));
+    sets.add(p.sc.flatMap(s => s ? _giRoleTags(s.r).map(t => t.toLowerCase()) : []).sort().join('\u0000'));
+    let myRole = false;
     for (const s of p.sc) {
       if (!s) continue;
       for (const t of _giRoleTags(s.r)) {
         any = true;
-        const r = tags.get(t) || { name: t, plays: 0, wins: 0, dec: 0, mine: 0, myWins: 0, myDec: 0 };
+        const k = t.toLowerCase();   // one character however it was typed
+        const r = tags.get(k) || { spell: {}, plays: 0, wins: 0, dec: 0, mine: 0, myWins: 0, myDec: 0 };
+        r.spell[t] = (r.spell[t] || 0) + 1;
         r.plays++;
         const d = isNoResultSeat(s) ? 0 : dec;   // the Storyteller neither wins nor loses
         r.dec += d;
         if (s.w) r.wins++;
-        if (s.n === me) { r.mine++; r.myDec += d; if (s.w) r.myWins++; }
-        tags.set(t, r);
+        if (isMe(s.n)) { r.mine++; r.myDec += d; if (s.w) r.myWins++; myRole = true; }
+        tags.set(k, r);
       }
     }
     if (any) withRoles++;
+    if (myRole) myWithRoles++;
   }
   if (withRoles < 3 || tags.size < 2) return '';
   sets.delete('');
-  const list = [...tags.values()].sort((a, b) => b.plays - a.plays || b.wins - a.wins);
+  for (const r of tags.values()) r.name = Object.entries(r.spell).sort((a, b) => b[1] - a[1])[0][0];
+  const list = [...tags.values()];
   const pct = (w, n) => (n ? Math.round((w / n) * 100) : 0);
   const esc = _escapeHtml;
-  const logged = `${withRoles}${withRoles < plays.length ? ` of ${plays.length}` : ''} play${plays.length !== 1 ? 's' : ''}`;
+  const coop = !noResult && _recIsCoop(game, plays);
+  const n = (k, w) => `${k} ${w}${k !== 1 ? 's' : ''}`;
 
   // Seats, not characters: a co-op game where every play has the same roles
   // (Sky Team's pilot and co-pilot) wins or loses together, so every seat has
   // the same record. Only how you did in each seat says anything.
-  if (!noResult && sets.size === 1 && _recIsCoop(game, plays)) {
+  if (!noResult && sets.size === 1 && coop) {
     const mine = list.filter(r => r.mine > 0).sort((a, b) => b.mine - a.mine);
     if (!mine.length) return '';
-    const most = mine[0].mine;
     return `
         <div class="gi-block">
           <div class="gr-title">Your seat</div>
-          <div class="gi-sub">Logged in ${logged}. Everyone at the table wins or loses together, so here's how you did in each seat.</div>
-          ${mine.map(r => `
-          <div class="pt-p mine" title="${esc(r.name)}: you ${r.mine} play${r.mine !== 1 ? 's' : ''}, ${r.myWins} won">
-            <span class="pt-p-name">${esc(r.name)}</span>
-            <span class="pt-p-bar"><i style="width:${Math.max(3, Math.round((r.mine / most) * 100))}%"></i></span>
-            <span class="pt-p-val">${r.mine}${r.myDec ? `<small> &middot; ${pct(r.myWins, r.myDec)}% won</small>` : ''}</span>
-          </div>`).join('')}
+          <div class="gi-sub">Written down in ${myWithRoles} of your ${n(myPlays, 'play')}. Everyone at the table wins or loses together, so here's how you did in each seat.</div>
+          ${_giRoleTable(mine, { mine: true, noResult, head: 'Seat' })}
         </div>`;
   }
 
-  // your favourite (most played) and your best (highest win rate, 3+ plays)
-  const mine = list.filter(r => r.mine > 0);
-  const fav = mine.slice().sort((a, b) => b.mine - a.mine)[0];
-  // (a best only when it beats your other characters by a clear margin, not on a tie)
-  const tried = noResult ? [] : mine.filter(r => r.myDec >= 3)
-    .sort((a, b) => b.myWins / b.myDec - a.myWins / a.myDec || b.mine - a.mine);
-  const best = tried.length >= 2 && tried[0].myWins > 0
-    && tried[0].myWins / tried[0].myDec - tried[1].myWins / tried[1].myDec >= 0.1 ? tried[0] : null;
-  let yours = '';
-  if (fav && fav.mine >= 2) {
-    yours = best && best !== fav
-      ? `Your favourite: <b>${esc(fav.name)}</b> (${fav.mine} plays) &middot; your best: <b>${esc(best.name)}</b> (${pct(best.myWins, best.myDec)}% won)`
-      : `Your favourite${best ? ' and your best' : ''}: <b>${esc(fav.name)}</b> (${fav.mine} plays${best ? `, ${pct(best.myWins, best.myDec)}% won` : ''})`;
-  }
-
-  const SHOW = 8;
-  const top = list[0].plays;
-  const rows = list.slice(0, SHOW).map(r => `
-          <div class="pt-p${r.mine ? ' mine' : ''}" title="${esc(r.name)}: ${r.plays} play${r.plays !== 1 ? 's' : ''}${noResult ? '' : `, ${r.wins} won`}${r.mine ? ` · you: ${r.mine}` : ''}">
-            <span class="pt-p-name">${esc(r.name)}</span>
-            <span class="pt-p-bar"><i style="width:${Math.max(3, Math.round((r.plays / top) * 100))}%"></i></span>
-            <span class="pt-p-val">${r.plays}${noResult || !r.dec ? '' : `<small> &middot; ${pct(r.wins, r.dec)}%</small>`}</span>
-          </div>`).join('');
-  const more = list.length - SHOW;
+  const split = (rows) => group ? [rows.filter(r => !inGroup.has(r.name.toLowerCase())), rows.filter(r => inGroup.has(r.name.toLowerCase()))] : [rows, []];
+  const yours = list.filter(r => r.mine > 0).sort((a, b) => b.mine - a.mine || b.myWins - a.myWins);
+  const all = list.slice().sort((a, b) => b.plays - a.plays || b.wins - a.wins);
+  const [yMain, yGroup] = split(yours), [aMain, aGroup] = split(all);
+  const what = noResult ? '' : coop ? ' A character&rsquo;s wins are its team&rsquo;s.' : '';
   return `
         <div class="gi-block">
-          <div class="gr-title">Characters</div>
-          <div class="gi-sub">${list.length} logged over ${logged}${noResult ? '' : ', with how often each won'}.</div>
-          ${yours ? `<div class="gi-yours">${yours}</div>` : ''}
-          ${rows}
-          ${more > 0 ? `<div class="pt-game-more">+${more} more</div>` : ''}
+          ${yours.length ? `<div class="gr-title">Your characters</div>
+          <div class="gi-sub">From the ${n(myWithRoles, 'play')} of yours with them written down${myWithRoles < myPlays ? ` (of ${myPlays})` : ''}.</div>
+          ${_giRoleTable(yMain, { mine: true, noResult, group: group && yGroup.length ? { label: group.label, rows: yGroup } : null })}` : ''}
+          <div class="gr-title${yours.length ? ' gi-gap' : ''}">Everyone&rsquo;s characters</div>
+          <div class="gi-sub">From all ${n(withRoles, 'play')} with them written down.${what}</div>
+          ${_giRoleTable(aMain, { mine: false, noResult, group: group && aGroup.length ? { label: group.label, rows: aGroup } : null })}
         </div>`;
+}
+// A table of characters: yours (o.mine) or everyone's; the first 8, the rest
+// behind "Show all"; a group (Marvel Champions' aspects) under its own heading.
+function _giRoleTable(rows, o) {
+  const esc = _escapeHtml;
+  const SHOW = 8;
+  const pct = (w, d) => (d ? Math.round((w / d) * 100) : null);
+  const row = (r, hide) => {
+    const k = o.mine ? r.mine : r.plays, w = o.mine ? r.myWins : r.wins, d = o.mine ? r.myDec : r.dec, x = pct(w, d);
+    return `<tr${hide ? ' class="gi-more" hidden' : ''}><th scope="row">${esc(r.name)}</th><td>${k}</td>${o.noResult ? '' : `<td>${d ? w : '–'}</td><td class="w7-rate"><span>${o.mine ? '' : `<span class="w7-bar"><i style="width:${x ? Math.max(4, x) : 0}%"></i></span>`}<b>${x == null ? '–' : `${x}%`}</b></span></td>`}</tr>`;
+  };
+  const cols = o.noResult ? 2 : 4;
+  const body = rows.map((r, i) => row(r, i >= SHOW)).join('')
+    + (o.group ? `<tr class="gi-grouph"><th colspan="${cols}">${esc(o.group.label)}</th></tr>${o.group.rows.map(r => row(r, false)).join('')}` : '');
+  const more = rows.length - SHOW;
+  return `<table class="w7-table gi-table"><thead><tr><th scope="col">${o.head || 'Character'}</th><th scope="col">Played</th>${o.noResult ? '' : '<th scope="col">Won</th><th scope="col">Win rate</th>'}</tr></thead><tbody>${body}</tbody></table>
+          ${more > 0 ? `<button type="button" class="gi-showall" onclick="const t=this.previousElementSibling;const h=t.querySelector('tr.gi-more[hidden]');t.querySelectorAll('tr.gi-more').forEach(r=>r.hidden=!h);this.textContent=h?'Show fewer':'Show all ${rows.length}'">Show all ${rows.length}</button>` : ''}`;
 }
 
 // Your scores in this game, oldest to newest, and the trend.

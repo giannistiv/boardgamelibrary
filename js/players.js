@@ -113,6 +113,12 @@ _resolveNameMapChains();
 // here, uploads (firebase-data.js) and plays logged in the app (log-play.js).
 const ROLE_MAP = {
   346703: { Gizah: 'Giza' },   // 7 Wonders: Architects
+  // (7 Dec 2026, going through the Characters tables: one name each)
+  295770: { Deathwalker: 'Valrath Deathwalker', Boneshaper: 'Aesther Boneshaper' },   // Frosthaven: two plays without the race
+  191189: { Myst: 'Mist' },                                                            // Aeon's End
+  30549: { Dispacher: 'Dispatcher' },                                                  // Pandemic
+  421006: { Shauron: 'Sauron' },                                                       // LotR: Duel for Middle-earth
+  270844: { Panuk: 'Panuk Clan', Mckinnon: 'Mackinnon Clan', Boudicca: 'Boudicca Clan' },   // Imperial Settlers: Empires of the North
 };
 function canonRole(bggId, r) {
   const m = ROLE_MAP[Number(bggId)];

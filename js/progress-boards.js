@@ -166,7 +166,8 @@ function buildMissionMapHtml(game, plays, opts) {
   } else {
     const subs = {};
     for (const e of byKey.values()) if (e.sub) (subs[e.n] = subs[e.n] || new Set()).add(e.sub);
-    for (let n = 1; n <= last; n++) {
+    // (a Scenario 0, a prologue, goes first: Etherfields)
+    for (let n = byKey.has('0') ? 0 : 1; n <= last; n++) {
       if (byKey.has(String(n)) || !subs[n]) cells.push({ key: String(n), n, sub: 0, label: String(n) });
       for (const s of [...(subs[n] || [])].sort((a, b) => a - b)) cells.push({ key: `${n}.${s}`, n, sub: s, label: `${n}.${s}` });
     }
@@ -180,6 +181,8 @@ function buildMissionMapHtml(game, plays, opts) {
   cells.forEach((c, i) => { if ((byKey.get(c.key) || {}).won) lastWon = i; });
   const nextCell = done ? null : cells.slice(lastWon + 1).find(c => !(byKey.get(c.key) || {}).won) || null;
   const tries = numbered.length;
+  // the viewer's plays that don't name one (Magic Maze's early games): said, not silently missing
+  const untold = id === PB_MOON ? 0 : plays.length - numbered.length;   // (the Moon's own board says it)
 
   // streaks, in play order (co-op: a win; competitive: every play counts)
   let streak = 0, best = 0, run = 0;
@@ -254,6 +257,7 @@ function buildMissionMapHtml(game, plays, opts) {
     ${firstCap ? `<div class="pb-cap" aria-live="polite">${firstCap}</div>` : ''}
     ${id === PB_BOMB ? '<div class="pb-legend"><span><i class="pbd-key won1"></i>First try</span><span><i class="pbd-key won"></i>Beaten later</span><span><i class="pbd-dot"></i>A lost try</span><span><i class="pbd-key next"></i>Next</span><span><i class="pbd-key lost"></i>Not beaten yet</span></div>' : `<div class="pb-legend">${coop ? '<span><i class="pb-cell pb-won1"></i>First try</span><span><i class="pb-cell pb-won"></i>Won</span><span><i class="pb-cell pb-lost"></i>Not yet beaten</span>' : '<span><i class="pb-cell pb-won"></i>Played</span>'}<span><i class="pb-cell pb-todo"></i>${done ? 'Not logged' : 'Ahead'}</span></div>`}
     ${hardest.length ? `<div class="pb-note">Hardest: ${hardest.map(e => `<b>${esc(unit)} ${esc(e.key)}</b> (${e.losses} loss${e.losses > 1 ? 'es' : ''}${e.won ? `, beaten on try ${e.tries}` : ''})`).join(' · ')}</div>` : ''}
+    ${untold ? `<div class="pb-note">${untold === plays.length ? (untold === 1 ? 'Your game doesn&rsquo;t' : `None of your ${untold} games`) : `${untold} of your ${plays.length} games ${untold === 1 ? 'doesn&rsquo;t' : 'don&rsquo;t'}`} say which ${esc(unit.toLowerCase())}, so ${untold === 1 ? 'it isn&rsquo;t' : 'they aren&rsquo;t'} on the map.</div>` : ''}
   </div>`;
 }
 
@@ -616,6 +620,8 @@ function buildHeroBossHtml(game, plays, all) {
     || B.some(b => /scenario|campaign|conquest|chapter|mission|episode|quest|\d/i.test(b.name))) ? 'scenario' : 'boss';
   const foes = foe === 'boss' ? 'bosses' : 'scenarios';
   const unbeaten = B.filter(b => b.n && !b.w);
+  // beaten: won at least once (one never tried isn't beaten: 7 Dec 2026, "40/40 beaten" with no games)
+  const beaten = B.filter(b => b.w).length;
   const pct = (w, n) => n ? Math.round(w / n * 100) + '%' : '–';
   const cell = (h, b) => {
     const x = pairs.get(h.name + '\u0000' + b.name);
@@ -644,7 +650,7 @@ function buildHeroBossHtml(game, plays, all) {
     <div class="pb-stats">
       <div class="pb-stat"><b>${pairs.size}</b><span>Pairings played</span></div>
       ${grid ? `<div class="pb-stat"><b>${untried}</b><span>Never tried</span></div>` : `<div class="pb-stat"><b>${rows.length}</b><span>Games</span></div>`}
-      <div class="pb-stat"><b>${B.length - unbeaten.length}<small>/${B.length}</small></b><span>${coop ? `${foes[0].toUpperCase() + foes.slice(1)} beaten` : 'Won at least once'}</span></div>
+      <div class="pb-stat"><b>${beaten}<small>/${B.length}</small></b><span>${coop ? `${foes[0].toUpperCase() + foes.slice(1)} beaten` : 'Won at least once'}</span></div>
     </div>
     ${toughest || (coop && unbeaten.length) ? `<div class="pb-note">${toughest ? `Toughest: <b>${esc(toughest.name)}</b>, ${toughest.w} won of ${toughest.n}.` : ''}${coop && unbeaten.length ? ` Never beaten: ${unbeaten.slice(0, 4).map(b => `<b>${esc(b.name)}</b>`).join(', ')}${unbeaten.length > 4 ? ` and ${unbeaten.length - 4} more` : ''}.` : ''}</div>` : ''}
     ${body}
