@@ -2609,6 +2609,97 @@
   .bb-pair > span:not(.bb-pair-to){display:flex;flex-direction:column;min-width:0}
   .bb-pair i{font-style:normal;font-size:0.64rem;color:var(--text-3)}
   .bb-pair-to{color:var(--text-4)}
+  /* ── Dungeon Crawler Carl: Unstoppable campaigns and Arcade runs (js/dcc-campaign.js; the shell is .cr-*, .rv-*, Buttons & Bugs' .bb-chip*, Mini Rogue's .mr-result) ── */
+  .cr-camp.dc-camp-arc{border-left-color:var(--accent)}
+  .dc .cr-row .cr-lbl-wide{width:auto;flex:1 1 auto;text-transform:none;letter-spacing:0;font-size:0.76rem;color:var(--text-2)}
+  .dc-xp{font-style:normal;font-size:0.6rem;font-weight:800;color:var(--text-4);margin-left:0.15rem}
+  .cr-seg-b.on .dc-xp{color:var(--accent)}
+  .dc-crawlers .cr-seg-b{flex:0 1 auto}
+  .dc-crawlers .cr-seg-b.on{color:var(--cr-c,var(--text))}
+  .dc-crawlers .cr-seg-b:disabled{opacity:0.35;cursor:default}
+  /* the start form and the Arcade form: one or two crawlers */
+  .dc-seats{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:0.5rem}
+  .dc-seat{display:flex;flex-direction:column;gap:0.45rem;padding:0.55rem 0.6rem;border-radius:var(--r);background:var(--card-2);border:1px solid var(--line-2);border-left:4px solid var(--cr-c);text-align:left;min-width:0}
+  .dc-seat-h{display:flex;align-items:center;justify-content:space-between}
+  .dc-seat-h b{font-size:0.7rem;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--cr-c)}
+  .dc-seat .rv-hint{margin-top:0}
+  .dc-add2{margin:0.5rem auto 0 0}
+  .dc-rc{gap:0.35rem}
+  .dc-rc .rv-field{grid-template-columns:3.4rem minmax(0,1fr)}
+  .dc-more{display:flex;justify-content:center;margin-top:0.6rem}
+  .dc-num{width:4.5rem;flex:0 0 auto}
+  .dc-reward{flex:1 1 10rem}
+  /* the campaign sheet: each floor's score and defeats, then the totals */
+  .dc-sheet{display:grid;grid-template-columns:6.2rem repeat(var(--n),minmax(0,1fr));gap:0.2rem;align-items:center;font-size:0.76rem}
+  .dc-sh-h{text-align:center;font-family:var(--font-display);font-weight:700;font-size:0.78rem;color:var(--text-3);padding:0.2rem 0;border-radius:6px 6px 0 0}
+  .dc-sh-h.won{color:var(--win)}
+  .dc-sh-h.at{background:var(--accent);color:var(--accent-ink)}
+  .dc-sh-l{font-size:0.66rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-4)}
+  .dc-sh-l i{display:block;font-style:normal;font-weight:600;text-transform:none;letter-spacing:0;font-size:0.6rem}
+  .dc-sh-v{display:flex;align-items:center;justify-content:center;min-height:2rem;border-radius:6px;border:1px dashed var(--line-3);font-family:var(--font-display);font-size:1rem;color:var(--text)}
+  .dc-sh-v.won{border:1px solid var(--win);background:var(--win-soft)}
+  .dc-sh-v.at{border:1px solid var(--accent)}
+  .dc-marks{color:var(--loss);font-weight:800;letter-spacing:0.12em}
+  .dc-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.4rem;margin-top:0.7rem}
+  .dc-tile{display:flex;flex-direction:column;align-items:center;gap:0.15rem;padding:0.55rem 0.3rem;border-radius:var(--r);background:var(--card-2);border:1px solid var(--line)}
+  .dc-tile b{font-family:var(--font-display);font-size:1.35rem;line-height:1;font-variant-numeric:tabular-nums}
+  .dc-tile span{font-size:0.62rem;font-weight:700;color:var(--text-3);text-align:center}
+  .dc-tile.big{border-color:var(--accent-line);background:var(--accent-soft)}
+  .dc-tile.big b{color:var(--accent)}
+  .dc-sum{margin-top:0.45rem;font-size:0.7rem;color:var(--text-3);text-align:center}
+  .dc-sum b{color:var(--text)}
+  /* the floor: setup, the result */
+  .dc-facts .cr-fact{grid-template-columns:4.9rem minmax(0,1fr)}
+  .dc-warn{margin-top:0.7rem;padding:0.5rem 0.6rem;border-radius:8px;border:1px solid var(--accent-line);background:var(--accent-soft);font-size:0.74rem;line-height:1.45;color:var(--text)}
+  .dc-reset{margin-top:0.7rem;font-size:0.74rem;color:var(--text-2)}
+  .dc-reset summary{cursor:pointer;font-weight:700;color:var(--text-3)}
+  .dc-reset ol{margin:0.4rem 0 0;padding-left:1.2rem;line-height:1.5}
+  /* the Crawlers tab: race, class, the starting resources, the deck list */
+  .dc-crawler{padding:0.6rem 0.65rem;border-radius:var(--r);background:var(--card);border:1px solid var(--line);border-left:4px solid var(--cr-c);margin-bottom:0.6rem}
+  .dc-crawler-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:0.2rem 0.6rem;margin-bottom:0.5rem}
+  .dc-crawler-h b{font-size:0.95rem;color:var(--cr-c)}
+  .dc-crawler > .rv-field{margin-bottom:0.35rem}
+  .dc-start3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.4rem;margin-top:0.5rem}
+  .dc-start3 label{display:flex;flex-direction:column;gap:0.2rem;font-size:0.62rem;font-weight:700;color:var(--text-3)}
+  .dc-start3 .dc-num{width:100%;box-sizing:border-box}
+  .dc-deck{display:flex;flex-direction:column;gap:0.2rem}
+  .dc-card{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;align-items:center;gap:0.35rem;min-height:1.9rem;padding:0 0.1rem;border-bottom:1px solid var(--line)}
+  .dc-card .rv-in{padding:0.3rem 0.45rem;font-size:0.76rem;width:100%;box-sizing:border-box}
+  .dc-card .combo-wrap{min-width:0}
+  .dc-card-n{font-size:0.78rem;font-weight:600;color:var(--text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dc-card-n.empty{color:var(--text-4);font-weight:500;font-style:italic}
+  span.dc-card-up{font-size:0.7rem;color:var(--accent);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dc-card.k-char .dc-card-n,.dc-card.k-sig .dc-card-n{font-style:italic}
+  .dc-card.out .dc-card-n{text-decoration:line-through;color:var(--text-4)}
+  .dc-card.out{opacity:0.7}
+  .dc-card-x{width:1.7rem;height:1.7rem;border-radius:50%;border:1px solid var(--line-2);background:var(--card-2);color:var(--text-3);font:inherit;font-size:0.9rem;line-height:1;cursor:pointer}
+  .dc-card.out .dc-card-x{color:var(--accent);border-color:var(--accent-line)}
+  /* the XP tab: benefits */
+  .dc-bens{display:flex;flex-direction:column;gap:0.3rem}
+  .dc-ben{display:flex;align-items:center;justify-content:space-between;gap:0.6rem;padding:0.45rem 0.6rem;border-radius:var(--r);background:var(--card);border:1px solid var(--line)}
+  .dc-ben > div{display:flex;flex-direction:column;gap:0.1rem;min-width:0}
+  .dc-ben b{font-size:0.82rem}
+  .dc-ben span{font-size:0.68rem;color:var(--text-3)}
+  .dc-ben-acts{display:flex;gap:0.3rem;flex:0 0 auto}
+  .dc-ben-acts .rv-dot:disabled{opacity:0.35;cursor:default}
+  .dc-buy{display:flex;align-items:flex-end;flex-wrap:wrap;gap:0.4rem;margin-top:0.6rem}
+  .dc-buy .combo-wrap,.dc-buy-name{flex:1 1 12rem;min-width:0}
+  .dc-buy-name{width:100%;box-sizing:border-box}
+  .dc-buy label{display:flex;flex-direction:column;gap:0.15rem;font-size:0.6rem;font-weight:700;color:var(--text-3)}
+  .dc-buy .rv-btn-sm:disabled{opacity:0.5}
+  /* Arcade runs */
+  .dc-arc-form .cr-ask-q{margin-top:1rem}
+  .dc-arc-sum{font-size:0.78rem}
+  .dc-arc-sum b{font-family:var(--font-display);font-size:1.15rem;color:var(--accent)}
+  .dc-runs{display:flex;flex-direction:column;gap:0.25rem}
+  .dc-run{display:grid;grid-template-columns:auto 4.6rem minmax(0,1fr) auto;align-items:center;gap:0.5rem;padding:0.35rem 0.5rem;border-radius:8px;background:var(--card);border:1px solid var(--line);font-size:0.74rem}
+  .dc-run.norank{grid-template-columns:4.6rem minmax(0,1fr) auto}
+  .dc-run-rank{min-width:1.3rem;font-family:var(--font-display);font-weight:700;color:var(--text-4);text-align:center}
+  .dc-run-s{font-family:var(--font-display);font-size:1rem;color:var(--accent);font-variant-numeric:tabular-nums}
+  .dc-run.lost .dc-run-s{font-family:inherit;font-size:0.72rem;color:var(--loss)}
+  .dc-run-w{display:flex;flex-direction:column;min-width:0;color:var(--text)}
+  .dc-run-w i{font-style:normal;font-size:0.66rem;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dc-run .cr-log-acts{display:flex;align-items:center;gap:0.25rem}
 
   /* ── Spirit Island conquest board (js/spirit-island.js) ── */
   .si-board{margin-bottom:1.1rem;padding:0.8rem 0.9rem;border-radius:12px;background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.07)}

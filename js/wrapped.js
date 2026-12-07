@@ -278,6 +278,7 @@ function computeWrapped(playerName, year) {
     417020: { re: /(?:^|／|\s)Chapter\s*0*(\d+)\b/i, label: 'Chapter', unit: 'session' }, // Mini Rogue: The Council
     311715: { re: /(?:^|／|\s)Chapter\s*0*(\d+)\b/i, label: 'Chapter', unit: 'session' }, // Mini Rogue
     465849: { re: /(?:^|／|\s)Mission\s*0*(\d+)\b/i, label: 'Mission', unit: 'session' }, // Codenames: Critical Role Adventures
+    459928: { re: /^(?!.*Arcade)Floor\s*0*(\d+)\b/i, label: 'Floor', unit: 'session' },     // Dungeon Crawler Carl: Unstoppable (its campaign, not Arcade runs)
   };
   for (const bid in WR_OPEN_CAMPAIGNS) {
     const cfgO = WR_OPEN_CAMPAIGNS[bid];

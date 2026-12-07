@@ -852,9 +852,10 @@ function openModal(game) {
   const mrHtml = typeof buildMrCampaignHtml === 'function' ? buildMrCampaignHtml(game) : '';
   const clHtml = typeof buildClCampaignHtml === 'function' ? buildClCampaignHtml(game) : '';
   const bbHtml = typeof buildBbCampaignHtml === 'function' ? buildBbCampaignHtml(game) : '';
+  const dcHtml = typeof buildDcCampaignHtml === 'function' ? buildDcCampaignHtml(game) : '';
   const dtHtml = typeof buildDtmHtml === 'function' ? buildDtmHtml(game) : '';
   const bcHtml = typeof buildBotcHtml === 'function' ? buildBotcHtml(game) : '';
-  const campaignHtml = roveHtml || crHtml || mrHtml || clHtml || bbHtml || dtHtml || bcHtml;
+  const campaignHtml = roveHtml || crHtml || mrHtml || clHtml || bbHtml || dcHtml || dtHtml || bcHtml;
   const tabs = [['overview', 'Overview'], ['plays', `Plays${plays && plays.length ? ` <span class="gm-tab-n">${plays.length}</span>` : ''}`]]
     .concat(campaignHtml ? [['campaign', bcHtml ? 'Town Square' : 'Campaign']] : [])
     .concat(game.bggId > 0 ? [['rules', 'Rules']] : []);
@@ -926,6 +927,7 @@ function openModal(game) {
   if (mrHtml) wireMrCampaign(content);
   if (clHtml) wireClCampaign(content);
   if (bbHtml) wireBbCampaign(content);
+  if (dcHtml) wireDcCampaign(content);
   if (dtHtml) wireDtm(content);
   if (bcHtml) wireBotc(content);
   if (leviathanHtml) wireLeviathanWilds(content);

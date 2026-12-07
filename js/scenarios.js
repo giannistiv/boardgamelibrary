@@ -150,6 +150,14 @@ function scenarioPicker(bggId) {
     return { fields: [{ key: 'm', label: 'Campaign chapter', optional: true, none: 'Not a campaign game', options: () => mrChapterOptions(id),
       match: (t, v) => { const a = t.match(SCEN_NUM), b = v.match(SCEN_NUM); return !!(a && b && a[1] === b[1] && /^chapter/i.test(t)); } }] };
   }
+  if (typeof DCC_BGGID !== 'undefined' && id === DCC_BGGID) {
+    // "Floor 2／Normal" in a campaign, "Floor 2／Arcade／Normal" for a one-off (js/dcc-campaign.js)
+    return { fields: [
+      { key: 'f', label: 'Floor', options: () => Array.from({ length: DCC_MAX_FLOORS }, (_, i) => [`Floor ${i + 1}`, _dcFloorName(i + 1)]) },
+      { key: 'mode', label: 'Mode', optional: true, none: 'Campaign', options: () => [['Arcade', 'Arcade']] },
+      { key: 'diff', label: 'Difficulty', optional: true, options: () => DCC_DIFFS.map(d => [d.name, d.name]) },
+    ] };
+  }
   if (typeof BOTC_BGGID !== 'undefined' && id === BOTC_BGGID) {
     // the script: "Trouble Brewing" (the Town Square tab reads it, js/botc.js); another one goes in "Anything else"
     return { fields: [{ key: 'script', label: 'Script', optional: true, none: 'Another script', options: () => BOTC_SCRIPTS.filter(s => s[0] !== 'all').map(s => [s[1], s[1]]) }] };

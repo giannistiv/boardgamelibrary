@@ -397,7 +397,7 @@ function showGamesView() {
 
 // ── Play → Campaigns: every campaign in one list ──
 // The games with a campaign sheet (Codenames: Critical Role Adventures, Rove,
-// Mini Rogue, Mini Rogue: The Council and Gloomhaven: Buttons & Bugs on their game page's Campaign tab,
+// Mini Rogue, Mini Rogue: The Council, Gloomhaven: Buttons & Bugs and Dungeon Crawler Carl: Unstoppable on their game page's Campaign tab,
 // Oathsworn and the Marvel Champions Gauntlet on the campaign page), open to everyone: your own
 // campaign's progress, or a start. Then the campaigns followed from the plays
 // (CAMPAIGN_PROGRESS) you were in: only yours, nobody else's (the user, 2 Nov
@@ -412,6 +412,7 @@ const EX_SHEETS = [
   { kind: 'gauntlet', id: () => (typeof MC_BGGID !== 'undefined' ? MC_BGGID : 0), what: 'The Gauntlet: every villain in release order, on Expert' },
   { kind: 'clank', id: () => (typeof CL_BGGID !== 'undefined' ? CL_BGGID : 0), what: 'Mission Reports, Associate Status and the Dran Enterprises Track' },
   { kind: 'bb', id: () => (typeof BB_BGGID !== 'undefined' ? BB_BGGID : 0), what: 'The deck of scenarios, the items you&rsquo;ve unlocked and every attempt' },
+  { kind: 'dcc', id: () => (typeof DCC_BGGID !== 'undefined' ? DCC_BGGID : 0), what: 'The campaign sheet floor by floor, XP and benefits, and the Arcade high scores' },
   { kind: 'dtm', id: () => (typeof DTM_BGGID !== 'undefined' ? DTM_BGGID : 0), what: 'The 20 Missions, their villains, and everyone&rsquo;s Perk Sheet' },
 ];
 let _exSheets = null;      // kind → the viewer's campaigns [{cid, name, pct, text, done, at}], once loaded
@@ -452,6 +453,9 @@ async function _exLoadSheets() {
     typeof _bbLoad === 'function' && _bbLoad(true).then(() => {
       for (const cid in _bbCamps) if (isMe(_bbCamps[cid].player)) add('bb', cid, _bbCamps[cid], bbSummary(_bbCamps[cid]), _bbCamps[cid].name || _bbCharName(_bbLast(_bbCamps[cid])));
     }).catch(e => console.warn('Campaigns: Buttons & Bugs', e)),
+    typeof _dcLoad === 'function' && _dcLoad(true).then(() => {
+      for (const cid in _dcCamps) if (_dcSeats(_dcCamps[cid]).some(p => isMe(p.n))) add('dcc', cid, _dcCamps[cid], dcSummary(_dcCamps[cid]), _dcCamps[cid].name || _dcPartyText(_dcCamps[cid]));
+    }).catch(e => console.warn('Campaigns: Dungeon Crawler Carl', e)),
     typeof _dtmLoad === 'function' && _dtmLoad(true).then(() => {
       const sum = dtmSummary(me);
       if (sum) add('dtm', 'sheet', { updated: Date.now() }, sum, 'Your Perk Sheet');
@@ -564,6 +568,7 @@ function wireCampaignsTab(container) {
     if ((kind === 'mr' || kind === 'mrc') && cid) { _mrGame = game.bggId; _mrId = cid; _mrDraft = null; _mrTab = 'camp'; }
     if (kind === 'clank' && cid) { _clId = cid; _clDraft = null; _clTab = 'camp'; }
     if (kind === 'bb' && cid) { _bbId = cid; _bbDraft = null; _bbTab = 'camp'; _bbRes = null; }
+    if (kind === 'dcc' && cid) { _dcId = cid; _dcDraft = null; _dcTab = 'camp'; _dcRes = null; }
     if (kind === 'dtm') { _dtmTab = 'missions'; _dtmWho = typeof _navPlayer === 'function' ? _navPlayer() : null; }
     _modalTab = kind === 'plays' ? 'plays' : 'campaign';
     _modalTabFor = game.bggId;

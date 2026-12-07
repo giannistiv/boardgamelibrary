@@ -906,6 +906,8 @@ function _lpHandoff(bggId) {
     return tab('Play it in the campaign', 'Each mission is logged from the campaign’s map.', open(id));
   if (typeof BB_BGGID !== 'undefined' && id === BB_BGGID)
     return tab('Play it in the campaign', 'Each scenario is logged from the campaign.', open(id));
+  if (typeof DCC_BGGID !== 'undefined' && id === DCC_BGGID)
+    return tab('Play it in the campaign', 'Each floor is logged from the campaign, and an Arcade run from its high scores.', open(id));
   return null;
 }
 function _lpRenderHandoff() {
