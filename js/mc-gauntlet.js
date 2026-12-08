@@ -125,7 +125,7 @@ function _gtDays(a, b) { return Math.round((new Date(b) - new Date(a)) / 8640000
 function _gtFmtDate(d, withYear = true) {
   if (!d) return '';
   const dt = new Date(d + 'T12:00:00');
-  return withYear ? fmtDMY(dt) : fmtDM(dt);
+  return dt.toLocaleDateString('en-GB', withYear ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
 }
 function _gtPct(x) { return Math.round(x * 100) + '%'; }
 

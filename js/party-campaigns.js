@@ -39,7 +39,7 @@ const _pcToday = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 function _pcDate(v) {
   if (!v) return '';
   const d = typeof v === 'number' ? new Date(v) : new Date(String(v).slice(0, 10) + 'T12:00:00');
-  return fmtDMY(d);
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 function pcPlayers(c) {
   return (Array.isArray(c && c.players) ? c.players : Object.values((c && c.players) || {}))

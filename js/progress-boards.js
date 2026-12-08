@@ -298,7 +298,10 @@ function buildMissionMapHtml(game, plays, opts) {
   </div>`;
 }
 
-const fmtPlayDate = (d) => fmtDMY(d);
+const fmtPlayDate = (d) => {
+  const [y, m, day] = String(d || '').split('-').map(Number);
+  return y ? `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]} ${day}, ${y}` : '';
+};
 const _pbState = (e, coop, isNext) => (isNext ? 'next' : !e ? 'todo' : e.won ? (coop && e.tries === 1 ? 'won1' : 'won') : e.losses ? 'lost' : 'todo');
 
 // Take Time: each chapter a clock whose four quarters fill as its missions are

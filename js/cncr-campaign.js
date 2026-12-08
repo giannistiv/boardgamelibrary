@@ -660,7 +660,7 @@ async function _crAutoPlays(id) {
 function _crShortDate(v) {
   if (!v) return '';
   const d = typeof v === 'number' ? new Date(v) : new Date(`${v}T12:00:00`);
-  return fmtDM(d);
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 
 function _crTableHtml(c, edit) {

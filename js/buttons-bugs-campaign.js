@@ -185,7 +185,7 @@ const _bbCard = (n) => BB_CARDS[Number(n)] || null;
 const _bbTitle = (n) => { const k = _bbCard(n); return k ? `Scenario ${n}: ${k.name}` : `Scenario ${n}`; };
 function _bbDate(v) {
   if (!v) return '';
-  return fmtDM(new Date(Number(v)));
+  return new Date(Number(v)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 // The player's, and whoever started it: the ones who fill it in.
 function _bbCanEdit(c) {

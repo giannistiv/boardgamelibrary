@@ -544,7 +544,7 @@ function _renderEloLeaderboardInto(container, mode) {
     ${podium.length > 0 ? `<div class="lb-podium">${podiumHtml}</div>` : ''}
     <div class="lb-list">${listHtml}</div>
     <div class="lb-explain">
-      ${isSouth ? '<b>Board South League:</b> A separate Elo using only plays where the location is "Board South". Independent of the main leaderboard.<br><br>' : ''}<b>How it works:</b> Everyone starts at 1000 on 1 January. Each play of ${currentYear} replays in date order — winners gain, losers drop, with bigger swings when the underdog wins. Complexity scales points (a win on weight 5 = full value, lighter games = less). Losses scale down with player count, and finishing last costs more than finishing mid-pack. <b>PROV</b> means fewer than 5 plays this year (points move faster). The leaderboard resets every 1 January.
+      ${isSouth ? '<b>Board South League:</b> A separate Elo using only plays where the location is "Board South". Independent of the main leaderboard.<br><br>' : ''}<b>How it works:</b> Everyone starts at 1000 on Jan 1. Each play of ${currentYear} replays in date order — winners gain, losers drop, with bigger swings when the underdog wins. Complexity scales points (a win on weight 5 = full value, lighter games = less). Losses scale down with player count, and finishing last costs more than finishing mid-pack. <b>PROV</b> means fewer than 5 plays this year (points move faster). The leaderboard resets every January 1st.
     </div>
     ${isSouth ? _boardSouthPlaysSectionHtml() : ''}`;
 
@@ -646,7 +646,7 @@ function _boardSouthFormulaHtml(year) {
   return `<div class="bs-formula">
     <div class="bs-formula-head">📐 How the +/- is calculated</div>
     <div class="bs-formula-body">
-      <p>Everyone resets to <b>R&nbsp;=&nbsp;1000</b> on 1&nbsp;January (${year}). Each play is scored as a mini round-robin: you're compared head-to-head with every other ranked player at the table, and your <b>+/-</b> for that play is the sum of all those pairings.</p>
+      <p>Everyone resets to <b>R&nbsp;=&nbsp;1000</b> on January&nbsp;1 (${year}). Each play is scored as a mini round-robin: you're compared head-to-head with every other ranked player at the table, and your <b>+/-</b> for that play is the sum of all those pairings.</p>
       <div class="bs-formula-eq">
         <div>Expected result against one opponent:</div>
         <code>E = 1 / ( 1 + 10^((R<sub>opp</sub> − R<sub>you</sub>) / 400) )</code>
@@ -654,7 +654,7 @@ function _boardSouthFormulaHtml(year) {
         <code>Δ = K · w · (S − E)&nbsp;&nbsp;— a loss is also × L</code>
       </div>
       <ul class="bs-formula-legend">
-        <li><b>R</b> — your current rating. Everyone starts at <b>1000</b> and the board resets every 1&nbsp;January.</li>
+        <li><b>R</b> — your current rating. Everyone starts at <b>1000</b> and the board resets every January&nbsp;1.</li>
         <li><b>E</b> — your <i>expected</i> score (between 0 and 1): how likely the rating gap said you were to beat that opponent. A 400-point lead ≈ a 91% expectation.</li>
         <li><b>S</b> — the <i>actual</i> result of the pairing: <b>1</b> if you finished ahead of them, <b>0</b> if behind. A tie between two players cancels — that pairing scores nothing for either.</li>
         <li><b>K</b> — the step size (how fast your rating moves): <b>48</b> while you have fewer than 5 games this year (shown as <b>PROV</b>), then <b>32</b> afterwards.</li>

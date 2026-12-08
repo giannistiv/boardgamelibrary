@@ -492,7 +492,13 @@ function buildNotesHtml(bggId) {
     .map(id => ({ id, ...obj[id] }))
     .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); // oldest first
 
-  const fmt = (ts) => (ts ? fmtDMY(new Date(ts)) : '');
+  const fmt = (ts) => {
+    if (!ts) return '';
+    const d = new Date(ts);
+    if (isNaN(d)) return '';
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+  };
 
   let html = `<div class="notes-section" data-bgg="${bggId}">
     <div class="notes-header">

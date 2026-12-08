@@ -565,7 +565,11 @@ function _openLatestPlaysModal(playerName, plays) {
   try { perPlayElo = _computePerPlayElo(); }
   catch (_) { perPlayElo = new Map(); }
 
-  const fmt = (d) => fmtDMY(d);
+  const fmt = (d) => {
+    const [y, m, day] = d.split('-');
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return `${months[parseInt(m, 10) - 1]} ${parseInt(day, 10)}, ${y}`;
+  };
 
   titleEl.textContent = `${playerName}'s Plays`;
   countEl.textContent = `${plays.length} play${plays.length !== 1 ? 's' : ''}`;

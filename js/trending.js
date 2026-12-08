@@ -57,7 +57,7 @@ function _hotEnds(c) {
   if (days < 1) return 'ends today';
   if (days < 2) return 'ends tomorrow';
   if (days < 14) return `${days} days left`;
-  return 'ends ' + fmtDM(new Date(c.ends));
+  return 'ends ' + new Date(c.ends).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 
 function _hotMoney(n, cur) {

@@ -5501,3 +5501,9 @@
     .appbar-me:hover{border-color:var(--line-2)}
     .btn-ghost:hover,.filter-reset:hover,.modal-bgg-link:hover{border-color:var(--line-2);color:inherit}
   }
+
+/* date fields day/month/year where the browser would put the month first (js/config.js dmyDateField) */
+input[type="date"].dmy-on{color:transparent}
+input[type="date"].dmy-on::-webkit-datetime-edit{color:transparent}
+.dmy-txt{position:absolute;display:flex;align-items:center;pointer-events:none;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dmy-txt.empty{color:var(--text-4)}

@@ -249,7 +249,7 @@ function _rvRender(panel) {
 function _rvDate(v) {
   if (!v) return '';
   const d = typeof v === 'number' ? new Date(v) : new Date(String(v).slice(0, 10) + 'T12:00:00');
-  return fmtDMY(d);
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 // The campaigns as tabs: yours first, the stopped ones apart; nothing opens until one is tapped.

@@ -131,7 +131,7 @@ const _dtmBoss = (m) => (m && (m.boss || ((_dtm && _dtm.bosses) || {})[m.k])) ||
 const _dtmLvl = (n) => DTM_LEVELS[Math.max(1, Math.min(6, n))];
 function _dtmDate(v) {
   if (!v) return '';
-  return fmtDMY(String(v).slice(0, 10));
+  return new Date(String(v).slice(0, 10) + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 function _dtmDie(lvl, small) {
   const L = _dtmLvl(lvl);

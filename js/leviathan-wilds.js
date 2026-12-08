@@ -39,7 +39,10 @@ function buildLeviathanWildsHtml(game, plays) {
   const j = _lwJourney(plays || [], me || '');
   const esc = _escapeHtml;
   const done = j.healed.length;
-  const fmt = (d) => fmtDMY(d);
+  const fmt = (d) => {
+    const [y, m, day] = d.split('-').map(Number);
+    return `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]} ${day}, ${y}`;
+  };
   const nth = (t) => (t === 1 ? 'first try' : t === 2 ? 'second try' : t === 3 ? 'third try' : `try ${t}`);
   // healed since this device last showed it: the silhouette fades into colour, once
   const fresh = typeof pbFresh === 'function' ? pbFresh(`lw${LW_BGGID}`, LW_LEVIATHANS.slice(0, done)) : new Set();

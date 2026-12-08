@@ -581,7 +581,11 @@ function wireCampaignsTab(container) {
 }
 
 // ── Games Tab ──
-function _fmtDateShort(d) { return fmtDMY(d); }
+function _fmtDateShort(d) {
+  const [y, m, day] = d.split('-');
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return `${months[parseInt(m)-1]} ${parseInt(day)}, ${y}`;
+}
 
 function _timeAgo(ts) {
   if (!ts) return '';

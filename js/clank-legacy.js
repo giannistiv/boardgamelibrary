@@ -59,7 +59,7 @@ const _clOrd = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st'
 function _clDate(v) {
   if (!v) return '';
   const d = typeof v === 'number' ? new Date(v) : new Date(String(v).slice(0, 10) + 'T12:00:00');
-  return fmtDMY(d);
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 function _clCanEdit(c) {
   const me = _clMe();

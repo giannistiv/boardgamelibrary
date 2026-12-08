@@ -239,6 +239,54 @@ function _dateParts(v) {
 function fmtDMY(v) { const p = _dateParts(v); return p ? `${p.d}/${p.m}/${p.y}` : ''; }
 function fmtDM(v) { const p = _dateParts(v); return p ? `${p.d}/${p.m}` : ''; }
 
+// Date fields day/month/year (the user, 8 Dec 2026: "I only care in cases
+// where there is just numbers"). The browser draws <input type="date"> in its
+// own language's order, 12/08/2026 in US English. Where it would put the month
+// first, the field's own text is hidden under a d/m/yyyy label; tapping it
+// still opens the calendar. iPhones write the month as a word: left alone.
+function dmyDateField(inp) {
+  if (!inp || inp.dataset.dmy) return;
+  inp.dataset.dmy = '1';
+  const parent = inp.parentElement;
+  if (!parent) return;
+  if (getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
+  const txt = document.createElement('span');
+  txt.className = 'dmy-txt';
+  txt.setAttribute('aria-hidden', 'true');
+  inp.insertAdjacentElement('afterend', txt);
+  inp.classList.add('dmy-on');
+  const place = () => {
+    const cs = getComputedStyle(inp);
+    txt.style.left = `${inp.offsetLeft + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0)}px`;
+    txt.style.top = `${inp.offsetTop}px`;
+    txt.style.height = `${inp.offsetHeight}px`;
+    txt.style.fontSize = cs.fontSize;
+  };
+  const show = () => { txt.textContent = inp.value ? fmtDMY(inp.value) : 'dd/mm/yyyy'; txt.classList.toggle('empty', !inp.value); place(); };
+  inp.addEventListener('input', show);
+  inp.addEventListener('change', show);
+  inp.addEventListener('blur', show);
+  inp.addEventListener('click', () => { try { if (inp.showPicker) inp.showPicker(); } catch (_) {} });
+  requestAnimationFrame(show);
+}
+(function dmyDateFields() {
+  if (typeof document === 'undefined' || typeof MutationObserver === 'undefined' || typeof Intl === 'undefined') return;
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let monthFirst = false;
+  try {
+    const parts = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'numeric', year: 'numeric' }).formatToParts(new Date(2026, 11, 8));
+    monthFirst = parts.findIndex(x => x.type === 'month') < parts.findIndex(x => x.type === 'day');
+  } catch (_) { monthFirst = false; }
+  if (ios || !monthFirst) return;
+  const scan = (n) => {
+    if (n.nodeType !== 1) return;
+    if (n.matches('input[type="date"]')) dmyDateField(n);
+    n.querySelectorAll('input[type="date"]').forEach(dmyDateField);
+  };
+  new MutationObserver(ms => { for (const m of ms) m.addedNodes.forEach(scan); }).observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener('resize', () => document.querySelectorAll('input.dmy-on').forEach(i => i.dispatchEvent(new Event('blur'))));
+})();
+
 function byPlayOrder(a, b) {
   const x = playOrderKey(a), y = playOrderKey(b);
   return x < y ? -1 : x > y ? 1 : 0;
