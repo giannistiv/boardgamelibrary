@@ -297,7 +297,7 @@ const _mrList = (v) => (Array.isArray(v) ? v : Object.values(v || {}));
 function _mrDate(v) {
   if (!v) return '';
   const d = typeof v === 'number' ? new Date(v) : new Date(`${v}T12:00:00`);
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return fmtDM(d);
 }
 // The player's, and whoever started it: the ones who fill it in.
 function _mrCanEdit(c) {

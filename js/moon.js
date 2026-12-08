@@ -24,7 +24,7 @@ let _moonOpen = 0;     // the Adventure folded out
 const _moonCanon = (n) => (typeof _origCanon === 'function' ? _origCanon(n) : n);
 const _moonScore = (s) => (s && typeof _recScore === 'function' ? _recScore(s.s) : null);
 const _moonTime = (p) => `${p.date} ${p.e || p.t || ''}`;
-const _moonDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const _moonDate = (d) => fmtDMY(d);
 const _moonNum = (x) => (Math.round(x * 10) / 10).toLocaleString('en');
 
 // The rows only one Adventure's score sheet has, by Adventure.

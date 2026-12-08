@@ -323,7 +323,7 @@ function backingInterestedRowHtml(id) {
   const e = (mine && mine.s === 'interested' ? mine : null)
     || backingFor(id).find(x => x.s === 'interested' && _bkPlayerOf(x.uid) === me) || {};
   const g = _bkGame(id, e);
-  const ended = e.ends && !isNaN(Date.parse(e.ends)) ? ` ${new Date(e.ends).toLocaleDateString('en', { day: 'numeric', month: 'short' })}` : '';
+  const ended = e.ends && !isNaN(Date.parse(e.ends)) ? ` ${fmtDM(new Date(e.ends))}` : '';
   return `<div class="bk-item" data-bk-prof-open="${id}">
       <img class="bk-cover" src="${esc(g.img)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
       <div class="bk-info">

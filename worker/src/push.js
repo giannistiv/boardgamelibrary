@@ -174,7 +174,7 @@ export async function handlePush(action, request, env) {
       told.add(to);
       sent += await notifyUser(env, to, {
         title: `${from} logged ${game}`,
-        body: `With you${play.date ? `, ${new Date(play.date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}. ${result}${note ? ` ${note}.` : ''} Tap to see it and rate the game.`,
+        body: `With you${play.date ? `, ${String(play.date).slice(0, 10).split('-').slice(1).reverse().map(Number).join('/')}` : ''}. ${result}${note ? ` ${note}.` : ''} Tap to see it and rate the game.`,
         url: `${SITE}?go=game:${Number(play.bggId)}`, tag: `play-${id}`,
       });
     }

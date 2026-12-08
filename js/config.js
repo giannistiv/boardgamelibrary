@@ -228,6 +228,17 @@ function playOrderKey(p) {
   return `${p.date || ''}|${p.t || ''}|${p.e || ''}`;
 }
 // oldest first (swap the arguments for newest first)
+// Dates the European way, day/month/year (the user, 8 Dec 2026: "8/12/2026").
+// Takes "2026-12-08", "2026-12-08 21:30:00", a Date or a timestamp.
+function _dateParts(v) {
+  if (v == null || v === '') return null;
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) { const [y, m, d] = v.slice(0, 10).split('-').map(Number); return { y, m, d }; }
+  const dt = v instanceof Date ? v : new Date(typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v);
+  return isNaN(dt) ? null : { y: dt.getFullYear(), m: dt.getMonth() + 1, d: dt.getDate() };
+}
+function fmtDMY(v) { const p = _dateParts(v); return p ? `${p.d}/${p.m}/${p.y}` : ''; }
+function fmtDM(v) { const p = _dateParts(v); return p ? `${p.d}/${p.m}` : ''; }
+
 function byPlayOrder(a, b) {
   const x = playOrderKey(a), y = playOrderKey(b);
   return x < y ? -1 : x > y ? 1 : 0;

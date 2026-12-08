@@ -107,7 +107,7 @@ async function _scAvatar(ctx, name, cx, cy, r) {
   ctx.restore();
 }
 const _scNum = (v) => (Math.round(v * 10) / 10).toLocaleString('en');
-const _scDate = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+const _scDate = (d) => (d ? fmtDMY(d) : '');
 const _scGameLink = (id) => `${location.origin}${location.pathname}?go=game:${Number(id)}`;
 const _scScore = (s) => (s && typeof _recScore === 'function' ? _recScore(s.s) : null);
 

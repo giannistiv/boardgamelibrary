@@ -773,11 +773,7 @@ function showStatsView(playerName, visiting) {
     return set.size;
   })();
 
-  const fmtDate = (d) => {
-    const [y, m, day] = d.split('-');
-    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    return `${months[parseInt(m)-1]} ${parseInt(day)}, ${y}`;
-  };
+  const fmtDate = (d) => fmtDMY(d);
 
   // Top games by plays (still computed for win-rate filtering & charts).
   const topGames = Object.values(gameStats).sort((a, b) => b.plays - a.plays).slice(0, 10);

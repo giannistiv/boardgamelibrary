@@ -224,7 +224,7 @@ function _bcGamesHtml() {
   }).join('');
 }
 function _bcDate(d) {
-  return new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return fmtDMY(String(d).slice(0, 10));
 }
 
 // ── Good & Evil: the record, each player's, each character's ──

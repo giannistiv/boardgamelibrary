@@ -71,7 +71,7 @@ function _heatmapInner(playerName, year) {
     const key = dayKey(dt);
     const n = inYear ? (d.counts[key] || 0) : 0;
     const cls = inYear ? `hm-cell hm-l${_heatmapLevel(n)}${key === todayKey ? ' hm-today' : ''}` : 'hm-cell hm-out';
-    const title = inYear ? `${n} play${n === 1 ? '' : 's'} · ${MON[dt.getUTCMonth()]} ${dt.getUTCDate()}` : '';
+    const title = inYear ? `${n} play${n === 1 ? '' : 's'} · ${dt.getUTCDate()}/${dt.getUTCMonth() + 1}` : '';
     cells += `<div class="${cls}"${inYear ? ` data-date="${key}" title="${title}"` : ''}></div>`;
   }
 

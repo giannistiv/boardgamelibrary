@@ -103,7 +103,7 @@ const _dcFmt = (n) => Number(n || 0).toLocaleString('en-US');
 const _dcSigned = (v) => (v > 0 ? `+${v}` : v < 0 ? `−${Math.abs(v)}` : '0');
 function _dcDate(v) {
   if (!v) return '';
-  return new Date(Number(v)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return fmtDM(new Date(Number(v)));
 }
 // The party's players, and whoever started it: the ones who fill it in.
 function _dcCanEdit(c) {

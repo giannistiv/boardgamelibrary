@@ -50,7 +50,7 @@ const _gbAsc = (plays) => plays.slice().sort(typeof byPlayOrder === 'function' ?
   : (a, b) => ((a.t || a.date) + (a.e || '')).localeCompare((b.t || b.date) + (b.e || '')));
 const _gbWon = (p) => (p.sc || []).some(s => s && s.w);
 const _gbNR = (p, id) => (typeof isNoResultPlay === 'function' ? isNoResultPlay(p, id) : !!p.nr);
-const _gbDate = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const _gbDate = (d) => (d ? fmtDMY(d) : '');
 const _gbMonth = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : '');
 const _gbFirst = (n) => _gbEsc(String(n || '').split(/[\s-]/)[0]);
 const _gbScore = (s) => (s && typeof _recScore === 'function' ? _recScore(s.s) : null);
