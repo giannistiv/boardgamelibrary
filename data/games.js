@@ -2077,6 +2077,7 @@ const GIANNIS_GAMES = {
 };
 
 const LGEORGE_GAMES = {
+  200680:{name:"Agricola (Revised Edition)",bggId:200680,year:2016,complexity:3.45,players:"1-4",playTime:"120 min",bggRating:8.0},
   161970:{name:"Alchemists",bggId:161970,year:2014,complexity:3.92,players:"2-4",playTime:"120 min",bggRating:7.6},
   359871:{name:"Arcs",bggId:359871,year:2024,complexity:3.44,players:"2-4",playTime:"120 min",bggRating:8.0},
   176544:{name:"Automania",bggId:176544,year:2015,complexity:2.76,players:"2-4",playTime:"90 min",bggRating:7.3},
@@ -2088,6 +2089,7 @@ const LGEORGE_GAMES = {
   246900:{name:"Eclipse: Second Dawn for the Galaxy",bggId:246900,year:2020,complexity:3.67,players:"2-6",playTime:"200 min",bggRating:8.4},
   218509:{name:"Empires of the Void II",bggId:218509,year:2018,complexity:3.47,players:"2-5",playTime:"180 min",bggRating:7.4},
   245271:{name:"Forbidden Sky",bggId:245271,year:2018,complexity:2.52,players:"2-5",playTime:"60 min",bggRating:6.4},
+  391137:{name:"Galactic Cruise",bggId:391137,year:2025,complexity:3.99,players:"1-4",playTime:"150 min",bggRating:8.3},
   250458:{name:"Gùgōng",bggId:250458,year:2018,complexity:3.08,players:"1-5",playTime:"90 min",bggRating:7.4},
   411894:{name:"Kinfire Council",bggId:411894,year:2025,complexity:3.25,players:"2-6",playTime:"120 min",bggRating:7.8},
   18833:{name:"Lord of the Rings: The Confrontation",bggId:18833,year:2013,complexity:2.19,players:"2",playTime:"30 min",bggRating:7.5},
