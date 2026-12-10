@@ -1545,6 +1545,7 @@ const GIANNIS_GAMES = {
   447586:{name:"Clank!: Catacombs – Underworld",bggId:447586,year:2025,complexity:2.93,players:"2-4",playTime:"90 min",bggRating:8.2},
   218103:{name:"Clank!: Sunken Treasures",bggId:218103,year:2017,complexity:2.22,players:"2-4",playTime:"60 min",bggRating:8.0},
   245377:{name:"Clank!: The Mummy's Curse",bggId:245377,year:2018,complexity:2.26,players:"2-4",playTime:"60 min",bggRating:7.9},
+  216132:{name:"Clans of Caledonia",bggId:216132,year:2017,complexity:3.47,players:"1-4",playTime:"120 min",bggRating:7.9},
   299659:{name:"Clash of Cultures: Monumental Edition",bggId:299659,year:2021,complexity:3.74,players:"2-4",playTime:"240 min",bggRating:8.3},
   265784:{name:"Cleopatra and the Society of Architects: Deluxe Edition",bggId:265784,year:2020,complexity:2.21,players:"2-4",playTime:"60 min",bggRating:7.3},
   31506:{name:"Cliffhanger",bggId:31506,year:2007,complexity:1.21,players:"3-6",playTime:"15 min",bggRating:6.2},
@@ -1942,6 +1943,7 @@ const GIANNIS_GAMES = {
   375459:{name:"Speakeasy",bggId:375459,year:2025,complexity:4.43,players:"1-4",playTime:"180 min",bggRating:8.4},
   1036:{name:"Speculation",bggId:1036,year:1992,complexity:2.02,players:"3-6",playTime:"45 min",bggRating:6.7},
   256606:{name:"Spirits of the Wild",bggId:256606,year:2018,complexity:1.44,players:"2",playTime:"30 min",bggRating:7.3},
+  447575:{name:"Spirits of the Wild: Awakening",bggId:447575,year:2025,complexity:1.67,players:"2",playTime:"30 min",bggRating:7.8},
   166384:{name:"Spyfall",bggId:166384,year:2014,complexity:1.23,players:"3-8",playTime:"15 min",bggRating:6.7},
   187645:{name:"Star Wars: Rebellion",bggId:187645,year:2016,complexity:3.75,players:"2-4",playTime:"240 min",bggRating:8.4},
   226840:{name:"Star Wars: Rebellion – Rise of the Empire",bggId:226840,year:2017,complexity:3.69,players:"2-4",playTime:"240 min",bggRating:8.9},
@@ -2075,6 +2077,7 @@ const GIANNIS_GAMES = {
 };
 
 const LGEORGE_GAMES = {
+  161970:{name:"Alchemists",bggId:161970,year:2014,complexity:3.92,players:"2-4",playTime:"120 min",bggRating:7.6},
   359871:{name:"Arcs",bggId:359871,year:2024,complexity:3.44,players:"2-4",playTime:"120 min",bggRating:8.0},
   176544:{name:"Automania",bggId:176544,year:2015,complexity:2.76,players:"2-4",playTime:"90 min",bggRating:7.3},
   402276:{name:"Avalon: The Riven Veil",bggId:402276,year:2026,complexity:3.65,players:"2-4",playTime:"120 min",bggRating:8.6},
@@ -2087,6 +2090,7 @@ const LGEORGE_GAMES = {
   245271:{name:"Forbidden Sky",bggId:245271,year:2018,complexity:2.52,players:"2-5",playTime:"60 min",bggRating:6.4},
   250458:{name:"Gùgōng",bggId:250458,year:2018,complexity:3.08,players:"1-5",playTime:"90 min",bggRating:7.4},
   411894:{name:"Kinfire Council",bggId:411894,year:2025,complexity:3.25,players:"2-6",playTime:"120 min",bggRating:7.8},
+  18833:{name:"Lord of the Rings: The Confrontation",bggId:18833,year:2013,complexity:2.19,players:"2",playTime:"30 min",bggRating:7.5},
   238799:{name:"Messina 1347",bggId:238799,year:2021,complexity:3.61,players:"1-4",playTime:"140 min",bggRating:7.5},
   322076:{name:"On the Underground: Paris / New York",bggId:322076,year:2024,complexity:2.5,players:"2-5",playTime:"60 min",bggRating:7.5},
   363622:{name:"The Castles of Burgundy: Special Edition",bggId:363622,year:2023,complexity:2.85,players:"1-4",playTime:"120 min",bggRating:9.1},
