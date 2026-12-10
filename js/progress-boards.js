@@ -43,7 +43,7 @@ function _progressFamilyPlays(bggId) {
 }
 
 const PB_SKIP = new Set([373106, 338960, 285774, 162886, 424981, 365670, 439995, 358737, 241451, 390092,
-  268504, 359609]);   // Domianne's Tower and Arkham Horror have their own boards (js/game-boards.js)
+  268504, 359609, 307305, 343844]);   // Domianne's Tower, Arkham Horror and Bullet have their own boards (js/game-boards.js)
 // How many missions a game has, where it's known (more in CAMPAIGN_PROGRESS).
 // chapters × per: Take Time's 10 folders of 4 clocks.
 const PB_TOTALS = {

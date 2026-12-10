@@ -715,6 +715,8 @@ function _lpRenderPlayers() {
 const LP_ROLE_DECKS = {
   346703: { what: 'wonders', list: () => (typeof W7A_WONDERS !== 'undefined' ? W7A_WONDERS.map(w => w[0]) : []) },   // 7 Wonders Architects
   338960: { list: ['The Ironclad', 'The Silent', 'The Defect', 'The Watcher'] },                                      // Slay the Spire
+  307305: { what: 'heroines', list: () => (typeof BULLET_HEROINES !== 'undefined' ? BULLET_HEROINES : []) },          // Bullet♥︎ (every box's heroines)
+  343844: { what: 'heroines', list: () => (typeof BULLET_HEROINES !== 'undefined' ? BULLET_HEROINES : []) },          // Bullet★
   373106: { what: 'seats', list: ['Pilot', 'Co-Pilot'] },                                                             // Sky Team
   30549: { what: 'roles', list: ['Contingency Planner', 'Dispatcher', 'Medic', 'Operations Expert', 'Quarantine Specialist', 'Researcher', 'Scientist'] },   // Pandemic
   348220: { what: 'classes', list: ['Driller', 'Engineer', 'Gunner', 'Scout'] },                                       // Deep Rock Galactic

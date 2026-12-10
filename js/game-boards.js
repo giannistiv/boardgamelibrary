@@ -10,7 +10,7 @@
 //   of Crime), Paleo's levels, Friday's ladder, Arkham Horror's campaign log,
 //   Frosthaven's retirements, Pandemic Legacy's year, The King's Dilemma's
 //   chronicle, Domianne's Tower, 7 Wonders Architects' wonders, Hanabi's
-//   fireworks, Mind MGMT's two sides.
+//   fireworks, Mind MGMT's two sides; later Bullet's heroines and bosses.
 // (The Fellowship of the Ring's journey is a mission map: js/progress-boards.js.)
 
 const GB = {};   // bggId → { tool?: (game) → html, board?: (game, mine, all) → html, wire?: (box, game) }
@@ -883,4 +883,68 @@ gbRegister(DORF_BGGID, {
       ${list ? `<div class="gb-sub">High Score List <span>the row each game went in, as on the Campaign sheet</span></div><div class="dorf-hss">${list}</div>` : ''}
       ${_gbNote(`Next: <b>Game ${nextN}</b>. Before you start, tick on the score sheet everything you&rsquo;ve unlocked so far${anyCircles ? '' : '; and write the circles you crossed in the sheet&rsquo;s last row, to see them add up here'}.`)}`;
   },
+});
+
+// ════════════════════════════ Bullet: heroines and bosses ════════════════════════════
+// The user, 10 Dec 2026: which heroines you've played and which bosses you've
+// faced. A boss is a heroine's own Boss form (the back of her boards, per the
+// Bullet♥︎ rulebook), so one roster serves both: a heroine is the play's
+// character (s.r), a boss its scenario (b; empty in a versus game). Every
+// box's heroines are interchangeable, so Bullet♥︎ and Bullet★ plays count together.
+// Casts: Level 99's product pages and retailers' listings (Bullet Palette:
+// Miniature Market's). shortcut: Bullet Paw's four cat heroines aren't published
+// anywhere I could read; they show under "Others" once played, add them here when known.
+const BULLET_IDS = [307305, 343844, 334649];   // Bullet♥︎, Bullet★, Bullet: Orange
+const BULLET_BOXES = [
+  ['Bullet♥︎', ['Esfir Volkova', 'Adelheid Beckenbauer', 'Mariel Martin', 'Ling-Ling Xiao', 'Senka Kasun', 'Ekolu Kapakahi', 'Young-Ja Kim', 'Rie Agaki']],
+  ['Bullet★', ['Rose Blanchett', 'Vesta Jackson', 'Your News Network', 'Jane Doe', 'Nawa & Baku', 'Planil Lalent', 'Talenti XIV', 'LXVI - Memory']],
+  ['Bullet: Orange', ['Sora', 'Suguri', 'Marc', 'QP']],
+  ['Bullet Palette', ['Zuri', 'Bridget', 'Shout', 'Die']],
+];
+const BULLET_HEROINES = BULLET_BOXES.flatMap(([, hs]) => hs);
+// a name as logged → the roster's: the full name or the first ("Esfir", "Ling-Ling")
+const _blName = (t) => BULLET_HEROINES.find(h => _gbNorm(h) === _gbNorm(t) || _gbNorm(h.split(/\s/)[0]) === _gbNorm(t)) || String(t || '').trim();
+function _blTally(plays) {
+  const me = _gbMe(), heroines = new Map(), bosses = new Map();
+  const add = (m, name, won) => { const r = m.get(name) || { n: 0, w: 0 }; r.n++; if (won) r.w++; m.set(name, r); };
+  for (const p of plays) {
+    const seat = p.sc[_gbSeat(p, me)];
+    if (seat) for (const t of _gbParts(seat.r)) add(heroines, _blName(t), !!seat.w);
+    for (const t of _gbParts(p.b)) add(bosses, _blName(t), _gbWon(p));
+  }
+  return { heroines, bosses };
+}
+// one roster, lit up: won (green), played but never won (red), not yet (grey)
+function _blRosterHtml(tally, verb) {
+  const others = [...tally.keys()].filter(n => !BULLET_HEROINES.includes(n));
+  const chip = (n) => {
+    const r = tally.get(n);
+    const tip = r ? `${n} · ${r.n} game${r.n > 1 ? 's' : ''}, ${r.w} won` : `${n} · not ${verb} yet`;
+    return `<span class="pb-chip bl-chip${r ? (r.w ? ' pb-won' : ' pb-lost') : ''}" title="${_gbEsc(tip)}">${_gbEsc(n)}${r && r.n > 1 ? ` <small>×${r.n}</small>` : ''}</span>`;
+  };
+  return BULLET_BOXES.concat(others.length ? [['Others', others]] : [])
+    .map(([box, hs]) => `<div class="bl-box"><div class="bl-box-n">${_gbEsc(box)}</div><div class="pb-chips">${hs.map(chip).join('')}</div></div>`).join('');
+}
+gbRegister(BULLET_IDS, {
+  always: true,
+  board: () => {
+    const plays = progressPlaysOf(BULLET_IDS.flatMap(id => PLAY_HISTORY[id] || [])).plays;
+    const { heroines, bosses } = _blTally(plays);
+    const known = (m) => BULLET_HEROINES.filter(n => m.has(n)).length;
+    const beaten = [...bosses.values()].filter(r => r.w).length;
+    const legend = (won, lost) => `<div class="pb-legend"><span><i class="pb-cell pb-won"></i>${won}</span><span><i class="pb-cell pb-lost"></i>${lost}</span><span><i class="pb-cell"></i>Not yet</span></div>`;
+    return `${_gbHead('&#10084;&#65039; Heroines &amp; bosses', `${known(heroines)} of ${BULLET_HEROINES.length} played`)}
+      <div class="gb-stats">
+        <div class="pb-stat"><b>${known(heroines)}<small>/${BULLET_HEROINES.length}</small></b><span>Heroines played</span></div>
+        <div class="pb-stat"><b>${bosses.size}</b><span>Bosses faced</span></div>
+        <div class="pb-stat"><b>${beaten}</b><span>Bosses beaten</span></div>
+      </div>
+      <div class="gb-sub">Heroines you&rsquo;ve played</div>${_blRosterHtml(heroines, 'played')}
+      ${legend('Won with', 'Not won with yet')}
+      <div class="gb-sub">Bosses you&rsquo;ve faced <span>a heroine&rsquo;s Boss form</span></div>${_blRosterHtml(bosses, 'faced')}
+      ${legend('Beaten', 'Not beaten yet')}
+      ${plays.length ? '' : _gbNote('Your heroines and bosses light up here after your first game: your heroine is your character, the boss the play&rsquo;s scenario.')}`;
+  },
+  picker: () => ({ fields: [{ key: 'boss', label: 'Boss', optional: true, none: 'Versus (no boss)',
+    options: () => BULLET_BOXES.flatMap(([box, hs]) => hs.map(h => [h, h, box])) }] }),
 });
