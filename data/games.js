@@ -2087,6 +2087,7 @@ const LGEORGE_GAMES = {
   397598:{name:"Dune: Imperium – Uprising",bggId:397598,year:2023,complexity:3.52,players:"1-6",playTime:"120 min",bggRating:8.7},
   385546:{name:"Dungeons & Dragons: Trials of Tempus",bggId:385546,year:2023,complexity:3.5,players:"2-8",playTime:"120 min",bggRating:7.8},
   246900:{name:"Eclipse: Second Dawn for the Galaxy",bggId:246900,year:2020,complexity:3.67,players:"2-6",playTime:"200 min",bggRating:8.4},
+  426513:{name:"Emberleaf",bggId:426513,year:2025,complexity:3.13,players:"1-5",playTime:"120 min",bggRating:7.6},
   218509:{name:"Empires of the Void II",bggId:218509,year:2018,complexity:3.47,players:"2-5",playTime:"180 min",bggRating:7.4},
   245271:{name:"Forbidden Sky",bggId:245271,year:2018,complexity:2.52,players:"2-5",playTime:"60 min",bggRating:6.4},
   391137:{name:"Galactic Cruise",bggId:391137,year:2025,complexity:3.99,players:"1-4",playTime:"150 min",bggRating:8.3},
