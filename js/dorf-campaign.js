@@ -130,6 +130,28 @@ const DF_SCORE = {
 const DF_ACH = ['Castle', 'Circus', 'Clouds', 'Deer', 'Farm', 'Forest Tunnel', 'Grain Tunnel', 'Hill', 'Shepherdess', 'Signalman', 'Village Tunnel', 'Warehouse'];
 const DF_ITEMS = ['Balloon Launch Site', 'Construction Site', 'Flag Festival', 'Forest Cabin', 'Golden Heart', 'Harbor', 'Harvest Festival',
   'Heart’s Desire', 'Locomotive', 'On the Road to Success', 'Red Hearts', 'Ship', 'Train Station', 'Watchtower'];
+// What's in each box (Dized's "Box N Components (spoilers)" pages, read 14
+// Dec 2026, for the user: "can you not find all the components of the
+// boxes? Search deep"): its components, and its Achievement cards; each card
+// a line of the Campaign sheet's bottom list once it's unlocked. Box 4 opens
+// with Heart's Desire (the user); what opens Box 5 isn't written anywhere
+// readable (the cards' own text is only in photos), so it's ticked.
+const DF_BOXES = [
+  { box: 'Box 1', node: 'B1', has: '5 Task tiles and 5 value-4 Task markers', cards: ['Red Hearts', 'Heart’s Desire'] },
+  { box: 'Box 2', node: 'B2', has: '5 Landscape tiles', cards: ['On the Road to Success'] },
+  { box: 'Box 4', by: 'Heart’s Desire', has: '', cards: ['Forest Cabin', 'Harvest Festival', 'Locomotive', 'Ship', 'Watchtower'] },
+  { box: 'Box 5', has: '', cards: ['Golden Heart', 'Balloon Launch Site', 'Construction Site', 'Flag Festival', 'Harbor', 'Train Station'] },
+];
+// what an unlocked card brings to the table (Box 3's and the boxes')
+const DF_BRINGS = {
+  'Castle': 'a value-7 Task tile', 'Deer': 'a value-7 Task tile', 'Farm': 'a value-7 Task tile',
+  'Circus': 'a Special tile', 'Clouds': 'a Special tile', 'Forest Tunnel': 'a Special tile', 'Grain Tunnel': 'a Special tile',
+  'Village Tunnel': 'a Special tile', 'Hill': 'a Special tile', 'Shepherdess': 'a Special tile', 'Signalman': 'a Special tile',
+  'Red Hearts': 'a wooden Red Heart', 'Golden Heart': 'the wooden Golden Heart', 'Balloon Launch Site': 'a Special tile and the balloon on its stand',
+  'Forest Cabin': 'a Special tile', 'Harvest Festival': 'a Special tile', 'Locomotive': 'a Special tile', 'Ship': 'a Special tile', 'Watchtower': 'a Special tile',
+  'Construction Site': 'a Special tile', 'Flag Festival': 'a Special tile', 'Harbor': 'a Special tile', 'Train Station': 'a Special tile',
+};
+const DF_BOX_OF = Object.fromEntries(DF_BOXES.flatMap(B => B.cards.map(cd => [cd, B.box])));
 const DF_ICON = {
   'Box 1': '&#128230;', 'Box 2': '&#128230;', 'Box 4': '&#128230;', 'Box 5': '&#128230;', 'Castle': '&#127984;', 'Circus': '&#127914;', 'Clouds': '&#9729;&#65039;', 'Deer': '&#129420;',
   'Farm': '&#129716;', 'Forest Tunnel': '&#127794;', 'Grain Tunnel': '&#127806;', 'Hill': '&#9968;&#65039;', 'Shepherdess': '&#128017;',
@@ -276,13 +298,18 @@ function dfAuto(item, T) {
 }
 // Red Hearts: Box 1's, and one for each heart circle crossed (4 in all)
 function dfRedHearts(T) { return (T.reached.has('B1') ? 1 : 0) + T.hearts.length; }
+function dfBoxOpen(B, c, T) {
+  const got = (c && c.got) || {};
+  return B.node ? T.reached.has(B.node) : B.by ? !!got[B.by] : !!got[B.box];
+}
 function dfUnlocked(c, T) {
   const cards = DF_ACH.filter(a => Object.values(DF_NODES).some((N, k) => N.name === a && T.reached.has(Object.keys(DF_NODES)[k])));
   const got = (c && c.got) || {};
-  const boxes = ['B1', 'B2'].filter(n => T.reached.has(n)).map(n => DF_NODES[n].name)
-    .concat(got['Heart’s Desire'] ? ['Box 4'] : [], got['Box 5'] ? ['Box 5'] : []);
+  const boxes = DF_BOXES.filter(B => dfBoxOpen(B, c, T)).map(B => B.box);
   const items = DF_ITEMS.filter(i => { const a = dfAuto(i, T); return a ? a.on : !!got[i]; });
-  return { names: new Set([...cards, ...items, ...boxes]), boxes, cards, hearts: dfRedHearts(T), items };
+  // face up beside the play area: the cards of the open boxes not unlocked yet
+  const tryNow = DF_BOXES.filter(B => boxes.includes(B.box)).flatMap(B => B.cards).filter(cd => !items.includes(cd));
+  return { names: new Set([...cards, ...items, ...boxes]), boxes, cards, hearts: dfRedHearts(T), items, tryNow };
 }
 // For the score sheet (js/score-sheet.js): what the campaign at this table has
 // unlocked, so its section E shows only those rows.
@@ -433,35 +460,47 @@ function _dfCampaignHtml(id, c) {
   };
   const cards = DF_ACH.map(a => {
     const k = nodeOf(a), on = T.reached.has(k), g = T.reachedAt[k];
-    return card(a, on, g, on ? `Game ${g ? g.num : '?'}${DF_SCORE[a] ? ` &middot; ${esc(DF_SCORE[a])}` : ''}` : togo(a));
+    return card(a, on, g, on ? `Game ${g ? g.num : '?'}${DF_BRINGS[a] ? ` &middot; + ${esc(DF_BRINGS[a])}` : ''}${DF_SCORE[a] ? ` &middot; ${esc(DF_SCORE[a])}` : ''}` : togo(a));
   }).join('');
   const got = c.got || {};
-  // Boxes 1 and 2 from the track; Box 4 with Heart's Desire; Box 5 ticked when a card opens it
-  const box5 = `<button type="button" class="df-card df-box5${got['Box 5'] ? ' on' : ''}" ${edit ? 'data-df-got="Box 5"' : 'disabled'} aria-pressed="${!!got['Box 5']}">
-      <span class="df-card-ic">${got['Box 5'] ? DF_ICON['Box 1'] : '&#128274;'}</span><b>Box 5</b><small>${got['Box 5'] ? 'opened' : 'tap when a card opens it'}</small></button>`;
-  const boxes = ['B1', 'B2'].map(k => card(nm(k), T.reached.has(k), T.reachedAt[k], T.reached.has(k) ? `opened in Game ${(T.reachedAt[k] || {}).num || '?'}` : togo(nm(k)))).join('')
-    + card('Box 4', !!got['Heart’s Desire'], null, got['Heart’s Desire'] ? 'opened by Heart&rsquo;s Desire' : 'Heart&rsquo;s Desire opens it') + box5;
-  const items = DF_ITEMS.map(i => {
+  // box by box: open or sealed, its components, and its cards (unlocked, or face up to try)
+  const item = (i) => {
     const a = dfAuto(i, T);
     const on = a ? a.on : !!got[i];
-    const sub = on ? [DF_SCORE[i] ? esc(DF_SCORE[i]) : 'unlocked', i === 'Heart’s Desire' ? 'Box 4 open' : '', a ? a.why : ''].filter(Boolean).join(' &middot; ')
-      : a ? a.why : i === 'Heart’s Desire' ? 'opens Box 4: tap when it&rsquo;s unlocked' : 'tap when it&rsquo;s unlocked';
-    return `<button type="button" class="df-item${on ? ' on' : ''}" ${edit && !a ? `data-df-got="${esc(i)}"` : 'disabled'} aria-pressed="${on}">
-        <span class="df-item-ic">${on ? DF_ICON[i] || '&#10003;' : '&#9711;'}</span><b>${esc(i)}${i === 'Red Hearts' && U.hearts ? ` &times;${U.hearts}` : ''}</b>
-        <small>${sub}</small></button>`;
+    const bits = on ? [DF_SCORE[i] ? esc(DF_SCORE[i]) : '', DF_BRINGS[i] ? `+ ${esc(DF_BRINGS[i])}` : '', i === 'Heart’s Desire' ? 'opened Box 4' : '', a ? a.why : ''].filter(Boolean)
+      : [a ? a.why : i === 'Heart’s Desire' ? 'opens Box 4' : DF_BRINGS[i] ? `brings ${esc(DF_BRINGS[i])}` : 'face up', a ? '' : 'tap once unlocked'].filter(Boolean);
+    return `<button type="button" class="df-item${on ? ' on' : ' try'}" ${edit && !a ? `data-df-got="${esc(i)}"` : 'disabled'} aria-pressed="${on}">
+        <span class="df-item-ic">${on ? DF_ICON[i] || '&#10003;' : '&#127183;'}</span><b>${esc(i)}${i === 'Red Hearts' && U.hearts ? ` &times;${U.hearts}` : ''}</b>
+        <small>${bits.join(' &middot; ')}</small></button>`;
+  };
+  const boxHtml = DF_BOXES.map(B => {
+    const open = dfBoxOpen(B, c, T);
+    const how = B.node ? (open ? `opened in Game ${(T.reachedAt[B.node] || {}).num || '?'}` : `${togo(B.box)} on the track`)
+      : B.by ? (open ? `opened by ${esc(B.by)}` : `${esc(B.by)} opens it`) : (open ? 'opened' : 'a card opens it');
+    const done = B.cards.filter(cd => (dfAuto(cd, T) || { on: !!got[cd] }).on).length;
+    return `<div class="df-box${open ? ' open' : ''}">
+        <div class="df-box-h"><span class="df-box-ic">${open ? '&#128230;' : '&#128274;'}</span><b>${B.box}</b><small>${how}</small>
+          ${!B.node && !B.by && edit ? `<button type="button" class="rv-link df-box-tick" data-df-got="${B.box}">${open ? 'Not open after all' : 'Mark it opened'}</button>` : ''}
+          <span class="df-box-n">${open ? `${done}/${B.cards.length}` : `${B.cards.length} card${B.cards.length === 1 ? '' : 's'} inside`}</span></div>
+        ${open ? `${B.has ? `<div class="df-box-has">Into the game: ${esc(B.has)}.</div>` : ''}<div class="df-items">${B.cards.map(item).join('')}</div>` : ''}
+      </div>`;
   }).join('');
   const unlocked = `<div class="df-sec"><div class="df-sec-h">&#128275;&nbsp;Unlocked <span>${U.cards.length + U.boxes.length + U.items.length} so far</span></div>
-      <div class="df-sub">The boxes</div><div class="df-cards two">${boxes}</div>
-      <div class="df-sub">Achievement cards <span>Box 3, from the track</span></div><div class="df-cards">${cards}</div>
-      <div class="df-sub">From the boxes <span>what the Achievement cards unlock: tick it as you do</span></div><div class="df-items">${items}</div></div>`;
+      <div class="df-sub">Achievement cards <span>Box 3, one for each green hex on the track</span></div><div class="df-cards">${cards}</div>
+      <div class="df-sub">The boxes <span>their cards lie face up till you unlock them</span></div><div class="df-boxes">${boxHtml}</div></div>`;
   // the next game: what goes in the box lid, and how to log it
   const scoring = [...U.names].filter(n => DF_SCORE[n]);
   const setup = `<div class="df-sec df-setup"><div class="df-sec-h">&#129523;&nbsp;Game ${next}: the setup <span>this campaign&rsquo;s components</span></div>
       <ul>
-        <li>${U.boxes.length ? `Open box${U.boxes.length > 1 ? 'es' : ''}: <b>${U.boxes.join(', ')}</b>, and every Achievement card from them face up.` : 'No box open yet: the base game only.'}</li>
-        ${U.cards.length ? `<li>From Box 3: <b>${U.cards.join(', ')}</b>.</li>` : ''}
-        ${U.hearts ? `<li><b>${U.hearts} Red Heart${U.hearts > 1 ? 's' : ''}</b>.</li>` : ''}
-        ${U.items.filter(i => i !== 'Red Hearts').length ? `<li>Also unlocked: <b>${U.items.filter(i => i !== 'Red Hearts').join(', ')}</b>.</li>` : ''}
+        ${U.boxes.length ? '' : '<li>No box open yet: the base game only.</li>'}
+        ${DF_BOXES.filter(B => U.boxes.includes(B.box)).map(B => {
+          const unl = B.cards.filter(cd => U.items.includes(cd) && DF_BRINGS[cd] && cd !== 'Red Hearts' && cd !== 'Golden Heart');
+          const parts = [B.has, ...unl.map(cd => `${cd} (${DF_BRINGS[cd]})`)].filter(Boolean);
+          return parts.length ? `<li>From <b>${B.box}</b>: ${parts.map(esc).join(', ')}.</li>` : '';
+        }).join('')}
+        ${U.cards.length ? `<li>From <b>Box 3</b>: ${U.cards.map(cd => esc(DF_BRINGS[cd] ? `${cd} (${DF_BRINGS[cd]})` : cd)).join(', ')}${U.cards.some(cd => DF_BRINGS[cd] === 'a value-7 Task tile') ? ', with the value-7 Task markers' : ''}.</li>` : ''}
+        ${U.hearts ? `<li><b>${U.hearts} Red Heart${U.hearts > 1 ? 's' : ''}</b>${U.items.includes('Golden Heart') ? ' and the <b>Golden Heart</b>' : ''}.</li>` : ''}
+        ${U.tryNow.length ? `<li>Face up beside the play area, to unlock: <b>${U.tryNow.map(esc).join(', ')}</b>.</li>` : ''}
         ${U.names.size ? '<li>Return 3 Landscape tiles unseen first, then mix in the Special tiles (the ones with a sign post).</li>' : ''}
         ${scoring.length ? `<li>On the score sheet, section E: ${scoring.map(n => `<b>${esc(n)}</b> (${esc(DF_SCORE[n])})`).join(', ')}.</li>` : ''}
       </ul>

@@ -252,6 +252,7 @@ function _ssRender() {
   const game = findGameByBggId(_ss.bggId);
   const groups = _ssGroups(_ss.sheet, names.length);
   const hasOpt = groups.some(({ g }) => g.rows.some(r => r.opt && !(r.x && r.x.some(id => (_ss.x || []).includes(Number(id)))) && !(r.u && _ssUnlocked().has(r.u))));
+  const ownHints = groups.some(({ g }) => g.rows.some(r => r.h));
   const optWhat = groups.some(({ g }) => g.rows.some(r => r.opt && r.u)) ? 'rows for what&rsquo;s still locked' : 'expansion rows';
   const cols = names.length;
   const me = (i) => (_ss.join && i === _ss.me ? ' me' : '');
@@ -267,7 +268,8 @@ function _ssRender() {
         const key = _ssCell(gi, r, ri);
         const cell = _ss.v[key] || {};
         const worth = typeof row.v === 'number' ? ` <small>${row.neg ? '−' : '+'}${row.v}</small>` : row.v === 'win' ? ' <small>wins</small>' : row.v === 'lose' || row.v === 'zero' ? ' <small>out</small>' : '';
-        const hint = row.h || _ssHint(row.l);
+        // a sheet with hints of its own (Dorfromantik's section E) gets no guessed ones
+        const hint = row.h || (ownHints ? '' : _ssHint(row.l));
         const label = `${row.neg && row.t !== 'check' && row.t !== 'radio' ? '<span class="ss-neg">−</span>' : ''}${esc(String(row.l).replace(/\{round(Label)?\}/g, r))}${worth}${
           hint ? `<span class="ss-hint" title="${esc(hint)}">${esc(hint)}</span>` : ''}`;
         body += `<tr class="${row.t === 'stat' ? 'ss-stat' : ''}"><th class="ss-lab" scope="row">${label}</th>${names.map((n, i) => {

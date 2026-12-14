@@ -1424,6 +1424,21 @@
   .df-item small{font-size:0.6rem;color:var(--text-4);line-height:1.2}
   .df-item.on{border-color:rgba(224,184,74,0.5);background:linear-gradient(160deg,rgba(224,184,74,0.18),rgba(224,184,74,0.04));color:var(--text)}
   .df-item.on small{color:#e9cf87}
+  .df-boxes{display:flex;flex-direction:column;gap:0.5rem}
+  .df-box{border-radius:14px;padding:0.55rem 0.65rem;border:1px dashed var(--line-2);background:rgba(255,255,255,0.02)}
+  .df-box.open{border:1px solid rgba(196,135,58,0.55);background:linear-gradient(165deg,rgba(196,135,58,0.14),rgba(196,135,58,0.03))}
+  .df-box-h{display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap}
+  .df-box-ic{font-size:1.1rem}
+  .df-box:not(.open) .df-box-ic{filter:grayscale(1);opacity:0.55}
+  .df-box-h b{font-size:0.9rem}
+  .df-box-h small{font-size:0.7rem;color:var(--text-3)}
+  .df-box.open .df-box-h small{color:#e9c58a}
+  .df-box-n{margin-left:auto;font-size:0.7rem;color:var(--text-3);font-variant-numeric:tabular-nums}
+  .df-box-tick{font-size:0.72rem;padding:0 0.2rem}
+  .df-box-has{font-size:0.74rem;color:var(--text-2);margin:0.35rem 0 0.45rem}
+  .df-box .df-items{margin-top:0.4rem}
+  .df-item.try{border-style:dashed}
+  .df-item.try .df-item-ic{color:var(--text-3);font-size:0.95rem}
   .df-setup{padding:0.75rem 0.8rem;border-radius:14px;background:var(--card-2);border:1px solid var(--line-2)}
   .df-setup ul{margin:0;padding-left:1.1rem;font-size:0.8rem;line-height:1.5;color:var(--text-2)}
   .df-setup li{margin-bottom:0.25rem}
