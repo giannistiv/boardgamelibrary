@@ -108,8 +108,18 @@ OWN = {
                                               {'l': 'Track tasks'}, {'l': 'Stream tasks'}]},
         {'h': 'Flags and the longest (C, D)', 'rows': [{'l': 'Green Flags'}, {'l': 'Yellow Flags'}, {'l': 'Red Flags'},
                                                        {'l': 'Longest Track'}, {'l': 'Longest Stream'}]},
-        {'h': 'Unlocked (E)', 'rows': [{'l': 'Unlocked components'}]},
-        {'h': 'Campaign sheet', 'rows': [{'l': 'Circles crossed off', 't': 'stat'}]},
+        # section E as the Scoresheet has it: a row per unlockable (u: shown once the campaign at the
+        # table has it, js/dorf-campaign.js), with how it scores (h); the first row a total, for old games.
+        # The Campaign sheet's circles aren't asked: they follow from the score (the High Score List).
+        {'h': 'Unlocked (E)', 'rows': [{'l': 'Unlocked components', 'h': 'a total, or each one below'}] + [
+            {'l': n, 'u': n, 'opt': 1, 'h': h} for n, h in [
+                ('Red Hearts', '1 per matching edge'), ('Circus', 'completely surrounded: 10'),
+                ('Signalman', '2 per grade crossing'), ('Shepherdess', '1 per sheep'),
+                ('Hill', 'at distance 2: 2 per Task tile'), ('Construction Site', 'per territory of 7+: 7'),
+                ('Balloon Launch Site', '2 per distance'), ('Golden Heart', '2 per matching edge'),
+                ('Forest Cabin', 'its Forest Tasks'), ('Harvest Festival', 'its Grain Tasks'),
+                ('Watchtower', 'its Village Tasks'), ('Locomotive', 'its Track Tasks'), ('Ship', 'its Stream Tasks'),
+                ('Train Station', 'closed off: 1 per tile'), ('Harbor', 'closed off: 1 per tile')]]},
     ], 'own': 1, 'shared': 1}),
 }
 

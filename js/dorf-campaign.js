@@ -1,0 +1,539 @@
+// ── Dorfromantik: The Board Game: the campaigns ──
+// The user, 14 Dec 2026: "do more. You know the unlocked content so use them.
+// Also it is a campaign. Make it so. I have two different ones at the same
+// time. Also make it visually appealing... why do I record the Xs if they
+// don't show somewhere."
+//
+// What the box's Campaign sheet holds, from Pegasus's rulebook (v1.0):
+//   - the High Score List: a game's score, rounded down to its row, gives a
+//     title and the white circles to cross on the Advancement track (so the
+//     circles follow from the score: nobody needs to write them down);
+//   - the Advancement track: from the hiker, 2 circles to Box 1, 5 more to
+//     Box 2, then it forks; every other green hex is an Achievement card from
+//     Box 3, and three circles give a Red Heart. Crossed circles always join
+//     up. 123 circles in all, counted off the rulebook's picture of the sheet;
+//   - "Your Achievements": the Box 3 cards (the top list) and what Boxes 1, 2,
+//     4 and 5 unlock (the bottom list: what the Achievement cards' backs give).
+// Only names and how they score (from the Scoresheet) are here: what the
+// cards and boxes do stays in the box.
+//
+// A campaign is a party (js/party-campaigns.js, kind 'dorf'): its players, a
+// name and the day it starts. A game counts for the campaign with exactly its
+// players; one played with someone missing, for the only campaign that has
+// all of them. Kept in dorfCampaigns/{id} (the spare store till its rule is
+// in): the party, plus
+//   track: ['edge.i', ...]   the circles crossed, in order (the ones with no
+//                            choice, up to Box 2, are crossed by themselves)
+//   got: { item: true }      the bottom list ticked (Red Hearts: by the track)
+
+const DF_BGGID = 370591;
+const DF_TITLES = [   // [lowest score, title, circles]
+  [400, 'Empress', 15], [375, 'Crown Prince', 15], [350, 'Baroness', 15], [340, 'Magnate', 14], [330, 'Councilor', 14],
+  [320, 'Mayor', 13], [310, 'Manufacturer', 13], [300, 'Balloonist', 12], [290, 'Diplomat', 12], [280, 'Doctor', 11],
+  [270, 'Astronomer', 11], [260, 'Inventor', 10], [250, 'Architect', 10], [240, 'Merchant', 9], [230, 'Photographer', 9],
+  [220, 'Station Master', 8], [210, 'Harbormaster', 8], [200, 'Captain', 7], [190, 'Ringmaster', 7], [180, 'Engineer', 6],
+  [170, 'Farmer’s Wife', 6], [160, 'Forest Ranger', 5], [150, 'Landlady', 5], [140, 'Actress', 4], [130, 'Night Watchman', 4],
+  [120, 'Coachman', 3], [110, 'Fisherwoman', 3], [100, 'Newsboy', 2], [0, 'Vagabond', 1],
+];
+function dfTitleOf(score) {
+  const v = Number(score);
+  if (!isFinite(v)) return null;
+  const r = DF_TITLES.find(t => v >= t[0]) || DF_TITLES[DF_TITLES.length - 1];
+  return { floor: r[0], title: r[1], circles: r[2] };
+}
+// The next rows up from a score: what more points would have given.
+function dfNextTitles(score, k) {
+  const at = DF_TITLES.findIndex(t => Number(score) >= t[0]);
+  return DF_TITLES.slice(Math.max(0, at - (k || 2)), Math.max(0, at)).reverse();
+}
+
+// ── The Advancement track ──
+// Nodes in a 400 × 712 picture; a hex's kind: the start, a box, a Box 3 card.
+const DF_NODES = {
+  S: { x: 272, y: 690, kind: 'start' },
+  B1: { x: 200, y: 632, kind: 'box', name: 'Box 1' },
+  B2: { x: 200, y: 515, kind: 'box', name: 'Box 2' },
+  WH: { x: 88, y: 500, kind: 'ach', name: 'Warehouse' },
+  CI: { x: 312, y: 500, kind: 'ach', name: 'Circus' },
+  GT: { x: 88, y: 388, kind: 'ach', name: 'Grain Tunnel' },
+  SG: { x: 200, y: 388, kind: 'ach', name: 'Signalman' },
+  DE: { x: 312, y: 388, kind: 'ach', name: 'Deer' },
+  VT: { x: 88, y: 270, kind: 'ach', name: 'Village Tunnel' },
+  SH: { x: 200, y: 270, kind: 'ach', name: 'Shepherdess' },
+  CA: { x: 312, y: 270, kind: 'ach', name: 'Castle' },
+  FT: { x: 88, y: 152, kind: 'ach', name: 'Forest Tunnel' },
+  HI: { x: 200, y: 152, kind: 'ach', name: 'Hill' },
+  FA: { x: 312, y: 152, kind: 'ach', name: 'Farm' },
+  CL: { x: 200, y: 38, kind: 'ach', name: 'Clouds' },
+};
+// [id, from, to, circles, the Red Heart circle (index from `from`) or -1, control points]
+const DF_EDGES = [
+  ['s1', 'S', 'B1', 2, -1, [258, 684, 230, 662]],
+  ['12', 'B1', 'B2', 5, -1, [270, 618, 252, 556]],
+  ['2w', 'B2', 'WH', 4, -1, [150, 524, 104, 566]],
+  ['2c', 'B2', 'CI', 4, -1, [250, 524, 296, 566]],
+  ['wg', 'WH', 'GT', 6, -1, [10, 488, 10, 400]],
+  ['ws', 'WH', 'SG', 6, -1, [140, 470, 150, 425]],
+  ['cs', 'CI', 'SG', 6, -1, [260, 470, 250, 425]],
+  ['cd', 'CI', 'DE', 6, -1, [390, 488, 390, 400]],
+  ['gv', 'GT', 'VT', 8, 3, [4, 376, 4, 282]],
+  ['sh', 'SG', 'SH', 8, 3, [274, 410, 274, 250]],
+  ['dc', 'DE', 'CA', 8, 3, [396, 376, 396, 282]],
+  ['vf', 'VT', 'FT', 10, -1, [-6, 258, -6, 164]],
+  ['hh', 'SH', 'HI', 10, -1, [124, 300, 124, 122]],
+  ['cf', 'CA', 'FA', 10, -1, [406, 258, 406, 164]],
+  ['fc', 'FT', 'CL', 10, -1, [70, 56, 120, 12]],
+  ['hc', 'HI', 'CL', 10, -1, [292, 150, 286, 22]],
+  ['ac', 'FA', 'CL', 10, -1, [330, 56, 280, 12]],
+];
+const DF_EDGE = Object.fromEntries(DF_EDGES.map(e => [e[0], { id: e[0], a: e[1], b: e[2], n: e[3], heart: e[4], c: e[5] }]));
+const DF_TOTAL = DF_EDGES.reduce((s, e) => s + e[3], 0);   // 123
+
+// Where each circle sits: evenly along its curve, clear of the hexes.
+const DF_HEX = 31;
+const _dfPts = {};
+(function dfLayout() {
+  for (const e of Object.values(DF_EDGE)) {
+    const A = DF_NODES[e.a], B = DF_NODES[e.b];
+    const P = [[A.x, A.y], [e.c[0], e.c[1]], [e.c[2], e.c[3]], [B.x, B.y]];
+    const at = (t) => { const u = 1 - t; return [0, 1].map(k => u * u * u * P[0][k] + 3 * u * u * t * P[1][k] + 3 * u * t * t * P[2][k] + t * t * t * P[3][k]); };
+    const S = [], L = [0];
+    for (let i = 0; i <= 200; i++) { S.push(at(i / 200)); if (i) L.push(L[i - 1] + Math.hypot(S[i][0] - S[i - 1][0], S[i][1] - S[i - 1][1])); }
+    const len = L[200];
+    const from = A.kind === 'start' ? 8 : DF_HEX + 13, to = len - DF_HEX - 13;
+    e.pts = [];
+    for (let i = 0; i < e.n; i++) {
+      const want = from + (to - from) * (e.n === 1 ? 0.5 : i / (e.n - 1));
+      let k = L.findIndex(l => l >= want);
+      if (k < 0) k = 200;
+      e.pts.push(S[k]);
+    }
+    e.path = `M${P[0][0]} ${P[0][1]} C${P[1][0]} ${P[1][1]} ${P[2][0]} ${P[2][1]} ${P[3][0]} ${P[3][1]}`;
+    _dfPts[e.id] = e.pts;
+  }
+})();
+
+// ── What can be unlocked ──
+// The Box 3 Achievement cards (the Campaign sheet's top list) and the bottom
+// list; each with how it scores, when the Scoresheet says (section E).
+const DF_SCORE = {
+  'Red Hearts': '1 per matching edge', 'Circus': 'completely surrounded: 10', 'Signalman': '2 per grade crossing',
+  'Shepherdess': '1 per sheep', 'Hill': 'at distance 2: 2 per Task tile', 'Construction Site': 'per territory of 7+: 7',
+  'Balloon Launch Site': '2 per distance', 'Golden Heart': '2 per matching edge', 'Forest Cabin': 'its Forest Tasks',
+  'Harvest Festival': 'its Grain Tasks', 'Watchtower': 'its Village Tasks', 'Locomotive': 'its Track Tasks',
+  'Ship': 'its Stream Tasks', 'Train Station': 'closed off: 1 per tile', 'Harbor': 'closed off: 1 per tile',
+};
+const DF_ACH = ['Castle', 'Circus', 'Clouds', 'Deer', 'Farm', 'Forest Tunnel', 'Grain Tunnel', 'Hill', 'Shepherdess', 'Signalman', 'Village Tunnel', 'Warehouse'];
+const DF_ITEMS = ['Balloon Launch Site', 'Construction Site', 'Flag Festival', 'Forest Cabin', 'Golden Heart', 'Harbor', 'Harvest Festival',
+  'Heart’s Desire', 'Locomotive', 'On the Road to Success', 'Red Hearts', 'Ship', 'Train Station', 'Watchtower'];
+const DF_ICON = {
+  'Box 1': '&#128230;', 'Box 2': '&#128230;', 'Castle': '&#127984;', 'Circus': '&#127914;', 'Clouds': '&#9729;&#65039;', 'Deer': '&#129420;',
+  'Farm': '&#129716;', 'Forest Tunnel': '&#127794;', 'Grain Tunnel': '&#127806;', 'Hill': '&#9968;&#65039;', 'Shepherdess': '&#128017;',
+  'Signalman': '&#128678;', 'Village Tunnel': '&#127968;', 'Warehouse': '&#127981;', 'Balloon Launch Site': '&#127880;',
+  'Construction Site': '&#127959;&#65039;', 'Flag Festival': '&#127988;', 'Forest Cabin': '&#128726;', 'Golden Heart': '&#128155;',
+  'Harbor': '&#9875;', 'Harvest Festival': '&#127805;', 'Heart’s Desire': '&#128157;', 'Locomotive': '&#128642;',
+  'On the Road to Success': '&#128739;&#65039;', 'Red Hearts': '&#10084;&#65039;', 'Ship': '&#9973;', 'Train Station': '&#128649;', 'Watchtower': '&#128508;',
+};
+
+// ── A campaign's games ──
+const _dfCanon = (n) => (typeof _origCanon === 'function' ? _origCanon(n) : n);
+const _dfParty = (c) => new Set((typeof pcPlayers === 'function' ? pcPlayers(c) : []).map(_dfCanon));
+function _dfWho(p) { return new Set((p.sc || []).filter(s => s && s.n).map(s => _dfCanon(s.n))); }
+// The campaign a play is for: the one with exactly its players; else the only
+// one that has them all (someone missed a game).
+function dfCampaignOf(p, camps) {
+  const who = _dfWho(p);
+  const fits = Object.entries(camps || {}).filter(([, c]) => !c.deleted && (!c.start || p.date >= c.start)
+    && [...who].every(n => _dfParty(c).has(n)));
+  const exact = fits.filter(([, c]) => _dfParty(c).size === who.size);
+  if (exact.length) return exact[0][0];
+  return fits.length === 1 ? fits[0][0] : null;
+}
+// A play's points, part by part, from its score sheet (data/scoresheets.js).
+function dfGame(p) {
+  const total = Math.max(...(p.sc || []).map(s => (typeof _recScore === 'function' ? _recScore(s && s.s) : Number(s && s.s))).filter(v => v != null && isFinite(v)), -Infinity);
+  const g = { p, total: isFinite(total) ? total : null, n: Number((String(p.b || '').match(/\bgame\s*0*(\d+)/i) || [])[1]) || 0,
+    tasks: 0, flags: 0, long: 0, open: 0, rows: {}, sheet: false };
+  g.title = g.total != null ? dfTitleOf(g.total) : null;
+  const s = p.ss && typeof scoreSheetUnpack === 'function' ? scoreSheetUnpack(p.ss, p.sc) : null;
+  if (!s || !s.sheet || !s.sheet.g) return g;
+  g.sheet = true;
+  s.sheet.g.forEach((grp, gi) => grp.rows.forEach((row, ri) => {
+    const cell = s.v[`${gi}.1.${ri}`] || {};
+    const raw = Object.values(cell)[0];
+    if (raw == null || raw === '' || row.t === 'stat') return;
+    const v = typeof _recScore === 'function' ? _recScore(raw) : Number(raw);
+    if (v == null || !isFinite(v)) return;
+    g.rows[row.l] = (g.rows[row.l] || 0) + v;
+    if (gi === 0) g.tasks += v;
+    else if (gi === 1) { if (/flag/i.test(row.l)) g.flags += v; else g.long += v; }
+    else if (gi === 2) g.open += v;
+  }));
+  return g;
+}
+const _dfWhen = (g) => (g.p.t || g.p.date) + (g.p.e || '');
+// A campaign's games in order, numbered as logged ("Game 3"), else as played.
+function dfGamesOf(id, c, camps) {
+  const plays = (PLAY_HISTORY[DF_BGGID] || []).filter(p => p && Array.isArray(p.sc) && dfCampaignOf(p, camps) === id);
+  return plays.map(dfGame).sort((a, b) => _dfWhen(a).localeCompare(_dfWhen(b)) || a.n - b.n)
+    .map((g, k) => { g.num = g.n || k + 1; return g; });
+}
+// Without campaigns kept yet (or before they load): one per table, as played.
+function dfGuessCampaigns(plays) {
+  const by = new Map();
+  for (const p of plays || []) {
+    const key = [..._dfWho(p)].sort().join('\n');
+    if (!by.has(key)) by.set(key, { key, players: [...new Map(p.sc.map(s => [_dfCanon(s.n), s.n])).values()], plays: [] });
+    by.get(key).plays.push(p);
+  }
+  return [...by.values()].map(x => {
+    const games = x.plays.map(dfGame).sort((a, b) => _dfWhen(a).localeCompare(_dfWhen(b)) || a.n - b.n).map((g, k) => { g.num = g.n || k + 1; return g; });
+    return { id: null, key: x.key, c: { players: x.players, start: games[0] && games[0].p.date }, games };
+  }).sort((a, b) => _dfWhen(b.games[b.games.length - 1]).localeCompare(_dfWhen(a.games[a.games.length - 1])));
+}
+
+// ── The track, played out: what's crossed, reached, and where you can go ──
+function dfTrack(c, games) {
+  const earned = games.reduce((s, g) => s + (g.title ? g.title.circles : 0), 0);
+  const stored = (Array.isArray(c && c.track) ? c.track : Object.values((c && c.track) || {})).filter(x => typeof x === 'string');
+  const crossed = new Set(), order = [];
+  const has = (e, i) => crossed.has(`${e}.${i}`);
+  const full = (e) => { const E = DF_EDGE[e]; for (let i = 0; i < E.n; i++) if (!has(e, i)) return false; return true; };
+  const reached = (node) => node === 'S' || Object.values(DF_EDGE).some(E => (E.a === node || E.b === node) && full(E.id));
+  const can = (e, i) => {
+    const E = DF_EDGE[e];
+    if (!E || i < 0 || i >= E.n || has(e, i)) return false;
+    return (i > 0 && has(e, i - 1)) || (i < E.n - 1 && has(e, i + 1)) || (i === 0 && reached(E.a)) || (i === E.n - 1 && reached(E.b));
+  };
+  const cross = (id) => { crossed.add(id); order.push(id); };
+  // what you've crossed (no more than the games gave, and joined up)
+  for (const id of stored) {
+    if (order.length >= earned) break;
+    const [e, i] = id.split('.');
+    if (can(e, Number(i))) cross(id);
+  }
+  // the options: each circle you could cross, toward the hex it leads to
+  const options = () => {
+    const out = new Map();
+    for (const E of Object.values(DF_EDGE)) for (let i = 0; i < E.n; i++) {
+      if (!can(E.id, i)) continue;
+      const up = (i > 0 && has(E.id, i - 1)) || (i === 0 && reached(E.a));   // walking a → b
+      const to = up ? E.b : E.a;
+      let go = 0;
+      for (let k = i; up ? k < E.n : k >= 0; k += up ? 1 : -1) { if (has(E.id, k)) break; go++; }
+      const key = `${E.id}>${to}`;
+      if (!out.has(key)) out.set(key, { id: `${E.id}.${i}`, edge: E.id, to, togo: go, heart: E.heart >= 0 && !has(E.id, E.heart) && (up ? E.heart >= i : E.heart <= i) });
+    }
+    return [...out.values()].filter(o => !reached(o.to) || o.togo).sort((a, b) => a.togo - b.togo);
+  };
+  // the circles with no choice in them (the hiker's way up to Box 2) cross themselves
+  let forced = 0;
+  for (;;) {
+    if (order.length >= earned) break;
+    const o = options();
+    if (o.length !== 1) break;
+    cross(o[0].id); forced++;
+  }
+  // when each hex was reached, and each heart: the game whose circles did it
+  const gameOf = (k) => { let sum = 0; for (const g of games) { sum += g.title ? g.title.circles : 0; if (sum >= k) return g; } return null; };
+  const reachedAt = { S: null }, hearts = [];
+  const seen = new Set();
+  order.forEach((id, k) => {
+    seen.add(id);
+    const [e, i] = id.split('.');
+    const E = DF_EDGE[e];
+    if (E.heart === Number(i)) hearts.push(gameOf(k + 1));
+    for (const node of [E.a, E.b]) {
+      if (node in reachedAt) continue;
+      const done = Object.values(DF_EDGE).some(X => (X.a === node || X.b === node) && Array.from({ length: X.n }, (_, j) => `${X.id}.${j}`).every(x => seen.has(x)));
+      if (done) reachedAt[node] = gameOf(k + 1);
+    }
+  });
+  // how far each hex is: the fewest circles still to cross to get there
+  const dist = {};
+  const todo = Object.keys(DF_NODES).map(k => [k, reached(k) ? 0 : Infinity]);
+  for (const [k, d] of todo) dist[k] = d;
+  for (let pass = 0; pass < 20; pass++) {
+    let changed = false;
+    for (const E of Object.values(DF_EDGE)) {
+      const cost = Array.from({ length: E.n }, (_, i) => has(E.id, i) ? 0 : 1).reduce((a, b) => a + b, 0);
+      for (const [x, y] of [[E.a, E.b], [E.b, E.a]]) if (dist[x] + cost < dist[y]) { dist[y] = dist[x] + cost; changed = true; }
+    }
+    if (!changed) break;
+  }
+  return { earned, crossed, order, forced, reached: new Set(Object.keys(reachedAt)), reachedAt, hearts, dist, left: Math.max(0, earned - order.length), options: options() };
+}
+// Everything a campaign has unlocked: { names: Set, boxes, cards, hearts, items }
+function dfUnlocked(c, T) {
+  const cards = DF_ACH.filter(a => Object.values(DF_NODES).some((N, k) => N.name === a && T.reached.has(Object.keys(DF_NODES)[k])));
+  const boxes = ['B1', 'B2'].filter(n => T.reached.has(n)).map(n => DF_NODES[n].name);
+  const got = (c && c.got) || {};
+  const items = DF_ITEMS.filter(i => i === 'Red Hearts' ? T.hearts.length > 0 : !!got[i]);
+  return { names: new Set([...cards, ...items, ...boxes]), boxes, cards, hearts: T.hearts.length, items };
+}
+// For the score sheet (js/score-sheet.js): what the campaign at this table has
+// unlocked, so its section E shows only those rows.
+let _dfLoading = null;
+function dorfUnlockedFor(bggId, names) {
+  if (Number(bggId) !== DF_BGGID || typeof _pc === 'undefined') return null;
+  if (!_pc.dorf) {
+    // not loaded yet: the sheet draws again once it is
+    if (!_dfLoading && typeof pcLoad === 'function') _dfLoading = pcLoad('dorf').then(() => {
+      const ov = document.getElementById('ss-overlay');
+      if (ov && ov.classList.contains('open') && typeof _ssRender === 'function') _ssRender();
+    }).catch(() => {}).finally(() => { _dfLoading = null; });
+    return null;
+  }
+  const fake = { date: '9999-12-31', sc: (names || []).filter(n => n && n !== 'Together').map(n => ({ n })) };
+  if (!fake.sc.length) return null;
+  const id = dfCampaignOf(fake, _pc.dorf);
+  if (!id) return null;
+  const c = _pc.dorf[id];
+  return dfUnlocked(c, dfTrack(c, dfGamesOf(id, c, _pc.dorf))).names;
+}
+
+// ── Drawing the track ──
+function dfTrackSvg(T, opts) {
+  const esc = _escapeHtml;
+  const hl = new Set(((opts && opts.hl) || []).map(o => o.id));
+  const hex = (x, y, r) => Array.from({ length: 6 }, (_, k) => { const a = Math.PI / 3 * k; return `${(x + r * Math.cos(a)).toFixed(1)},${(y + r * Math.sin(a)).toFixed(1)}`; }).join(' ');
+  const paths = Object.values(DF_EDGE).map(E => `<path d="${E.path}" class="dft-path"/>`).join('');
+  const dots = Object.values(DF_EDGE).map(E => E.pts.map(([x, y], i) => {
+    const id = `${E.id}.${i}`, on = T.crossed.has(id), heart = E.heart === i;
+    return `<g class="dft-dot${on ? ' on' : ''}${hl.has(id) ? ' hl' : ''}${heart ? ' heart' : ''}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5.6"/>${on
+      ? `<path d="M${(x - 3).toFixed(1)} ${(y - 3).toFixed(1)}l6 6M${(x + 3).toFixed(1)} ${(y - 3).toFixed(1)}l-6 6"/>` : ''}${heart
+      ? `<text x="${(x + 9).toFixed(1)}" y="${(y + 3.5).toFixed(1)}" class="dft-heart">&#9829;</text>` : ''}</g>`;
+  }).join('')).join('');
+  const hexes = Object.entries(DF_NODES).filter(([, N]) => N.kind !== 'start').map(([k, N]) => {
+    const on = T.reached.has(k), g = T.reachedAt[k];
+    const words = N.name.split(' ');
+    const lines = words.length > 1 && N.name.length > 8 ? [words.slice(0, -1).join(' '), words[words.length - 1]] : [N.name];
+    return `<g class="dft-hex ${N.kind}${on ? ' on' : ''}" data-df-node="${k}"><polygon points="${hex(N.x, N.y, DF_HEX)}"/>
+      <text x="${N.x}" y="${N.y - (lines.length > 1 ? 14 : 10)}" class="dft-ic">${on ? (DF_ICON[N.name] || '&#10003;') : '&#128274;'}</text>
+      ${lines.map((l, j) => `<text x="${N.x}" y="${N.y + (lines.length > 1 ? 1 : 3) + j * 9}" class="dft-name">${esc(l)}</text>`).join('')}
+      ${on && g ? `<text x="${N.x}" y="${N.y + 20}" class="dft-when">Game ${g.num}</text>` : ''}</g>`;
+  }).join('');
+  const S = DF_NODES.S;
+  return `<svg class="dft" viewBox="0 0 400 712" role="img" aria-label="The Advancement track: ${T.order.length} of ${DF_TOTAL} circles crossed">
+      <defs><linearGradient id="dft-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f7fbf"/><stop offset="0.72" stop-color="#7fb4dd"/><stop offset="0.86" stop-color="#9fcf7a"/><stop offset="1" stop-color="#5e9a44"/></linearGradient></defs>
+      <rect width="400" height="712" rx="16" fill="url(#dft-sky)"/>
+      <g class="dft-clouds"><ellipse cx="50" cy="40" rx="34" ry="11"/><ellipse cx="68" cy="32" rx="20" ry="10"/><ellipse cx="356" cy="216" rx="30" ry="10"/><ellipse cx="342" cy="208" rx="16" ry="9"/><ellipse cx="148" cy="330" rx="24" ry="8"/></g>
+      ${paths}${dots}${hexes}
+      <g class="dft-hiker"><circle cx="${S.x + 16}" cy="${S.y - 16}" r="5"/><path d="M${S.x + 16} ${S.y - 11}v12m-5 -8h10m-5 8l-4 7m4 -7l4 7"/></g>
+    </svg>`;
+}
+
+// ── The Campaign tab ──
+let _dfPanel = null, _dfToast = '';
+function buildDorfCampaignHtml(game) {
+  if (!game || Number(game.bggId) !== DF_BGGID) return '';
+  return `<div class="rv df" data-df><div class="rv-loading">Opening the campaigns&hellip;</div></div>`;
+}
+function wireDorfCampaign(content) {
+  const panel = content.querySelector('[data-df]');
+  if (!panel) return;
+  _dfPanel = panel;
+  pcLoad('dorf', true).then(() => _dfRender()).catch(e => {
+    console.warn('Dorfromantik campaigns:', e);
+    panel.innerHTML = '<div class="rv-loading">The campaigns couldn&rsquo;t be loaded. Try again in a moment.</div>';
+  });
+}
+// The parties in your plays that have no campaign kept yet.
+function _dfUntracked() {
+  const me = typeof _navPlayer === 'function' ? _navPlayer() : null;
+  if (!me) return [];
+  const mine = (PLAY_HISTORY[DF_BGGID] || []).filter(p => p && Array.isArray(p.sc) && p.sc.some(s => s && _dfCanon(s.n) === _dfCanon(me)));
+  return dfGuessCampaigns(mine.filter(p => !dfCampaignOf(p, _pc.dorf || {})));
+}
+function _dfRender() {
+  const panel = _dfPanel;
+  if (!panel || !panel.isConnected) return;
+  const esc = _escapeHtml;
+  const camps = _pc.dorf || {};
+  const K = PC_KINDS.dorf;
+  // open the one you were in last, the first time
+  if (_pcOpen.dorf === undefined || (_pcOpen.dorf && !camps[_pcOpen.dorf])) {
+    const mine = Object.entries(camps).filter(([, c]) => pcIsMine(c) && !c.status).sort((a, b) => (b[1].updated || 0) - (a[1].updated || 0));
+    _pcOpen.dorf = mine.length ? mine[0][0] : null;
+  }
+  const untracked = _dfUntracked();
+  const id = _pcOpen.dorf, c = id && camps[id];
+  const y = window.scrollY;
+  panel.innerHTML = `<div class="pc-root">
+      ${untracked.length ? `<div class="df-found"><b>&#127806; ${untracked.length === 1 ? 'A campaign' : `${untracked.length} campaigns`} in your plays</b>
+        ${untracked.map((u, k) => `<button type="button" class="df-found-one" data-df-adopt="${k}"><span>${esc(u.c.players.join(', '))}</span><small>${u.games.length} game${u.games.length === 1 ? '' : 's'} since ${esc(_gbDate(u.c.start))} &middot; keep it as a campaign &rsaquo;</small></button>`).join('')}</div>` : ''}
+      ${pcTabsHtml('dorf')}
+      ${!c && _pcDraft && _pcDraft.kind === 'dorf' ? pcStartHtml('dorf') : ''}
+      ${c ? `<div class="pc-open" style="--cr-m:${K.color}">${pcHeadHtml('dorf', id, c)}<div class="pc-body">${_dfCampaignHtml(id, c)}</div>${pcFootHtml('dorf', id, c)}</div>` : ''}
+      ${_dfToast ? `<div class="df-toast">${_dfToast}</div>` : ''}
+    </div>`;
+  _dfToast = '';
+  const root = panel.querySelector('.pc-root');
+  pcWire(root, 'dorf', _dfRender);
+  root.addEventListener('click', _dfClick);
+  window.scrollTo(0, y);
+}
+
+function _dfCampaignHtml(id, c) {
+  const esc = _escapeHtml;
+  const camps = _pc.dorf || {};
+  const games = dfGamesOf(id, c, camps);
+  const T = dfTrack(c, games);
+  const U = dfUnlocked(c, T);
+  const edit = pcCanEdit(c);
+  const scored = games.filter(g => g.total != null);
+  const best = scored.reduce((b, g) => (!b || g.total > b.total ? g : b), null);
+  const avg = scored.length ? scored.reduce((s, g) => s + g.total, 0) / scored.length : null;
+  const next = (games.length ? games[games.length - 1].num : 0) + 1;
+  const last = games[games.length - 1];
+  const nm = (k) => DF_NODES[k].name;
+  // the hero: where the campaign stands
+  const hero = `<div class="df-hero">
+      <div class="df-hero-top"><span class="df-crown">&#128081;</span><div><b>${best ? esc(best.title.title) : 'Game 1 next'}</b><small>${best ? `best title &middot; ${best.total} in Game ${best.num}` : 'the High Score List starts at Vagabond'}</small></div></div>
+      <div class="df-tiles">
+        <div><b>${games.length}</b><span>game${games.length === 1 ? '' : 's'}</span></div>
+        <div><b>${best ? best.total : '&ndash;'}</b><span>high score</span></div>
+        <div><b>${avg != null ? Math.round(avg) : '&ndash;'}</b><span>average</span></div>
+        <div><b>${T.order.length}<small>/${DF_TOTAL}</small></b><span>circles</span></div>
+        <div><b>${U.cards.length}<small>/12</small></b><span>achievements</span></div>
+        <div><b>${U.hearts}<small>/3</small></b><span>red hearts</span></div>
+      </div>
+      <div class="df-prog"><i style="width:${Math.round(T.order.length / DF_TOTAL * 100)}%"></i></div>
+    </div>`;
+  // the track and what to do with the circles you have
+  const opts = T.left ? T.options : [];
+  const choose = T.left ? `<div class="df-choose">
+      <div class="df-choose-head"><b>${T.left} circle${T.left === 1 ? '' : 's'} to cross</b><span>from Game ${last ? last.num : 1}${T.forced ? ` &middot; ${T.forced} on the way up crossed for you` : ''}</span></div>
+      ${edit ? `<div class="df-opts">${opts.map(o => `<button type="button" class="df-opt" data-df-cross="${esc(o.id)}"><b>&rarr; ${DF_ICON[nm(o.to)] || ''} ${esc(nm(o.to))}</b><span>${o.togo} to go${o.heart ? ' &middot; &#10084;&#65039; on the way' : ''}</span></button>`).join('')}</div>
+        <div class="rv-hint">One circle a tap, as you cross them on the sheet. They have to join up, like on paper.</div>` : '<div class="rv-hint">Its players choose where they go.</div>'}
+    </div>` : games.length ? `<div class="df-choose done"><b>&#10003; Every circle crossed</b><span>${_dfAheadText(T)}</span></div>` : '';
+  const undo = edit && T.order.length > T.forced ? '<button type="button" class="rv-link df-undo" data-df-undo>Undo the last circle</button>' : '';
+  const track = `<div class="df-sec"><div class="df-sec-h">&#129406;&nbsp;Advancement track <span>${T.order.length} of ${DF_TOTAL} circles</span></div>
+      ${choose}
+      <div class="df-trackwrap">${dfTrackSvg(T, { hl: opts })}</div>${undo}</div>`;
+  // what's unlocked: the top list (Box 3) and the bottom one (Boxes 1, 2, 4, 5)
+  const card = (name, on, when, sub) => `<div class="df-card${on ? ' on' : ''}"><span class="df-card-ic">${on ? DF_ICON[name] || '&#10003;' : '&#128274;'}</span><b>${esc(name)}</b><small>${sub}</small></div>`;
+  const nodeOf = (name) => Object.keys(DF_NODES).find(k => DF_NODES[k].name === name);
+  const togo = (name) => {
+    const d = T.dist[nodeOf(name)];
+    return isFinite(d) ? `${d} circle${d === 1 ? '' : 's'} away` : 'further up the track';
+  };
+  const cards = DF_ACH.map(a => {
+    const k = nodeOf(a), on = T.reached.has(k), g = T.reachedAt[k];
+    return card(a, on, g, on ? `Game ${g ? g.num : '?'}${DF_SCORE[a] ? ` &middot; ${esc(DF_SCORE[a])}` : ''}` : togo(a));
+  }).join('');
+  const boxes = ['B1', 'B2'].map(k => card(nm(k), T.reached.has(k), T.reachedAt[k], T.reached.has(k) ? `opened in Game ${(T.reachedAt[k] || {}).num || '?'}` : togo(nm(k)))).join('');
+  const got = c.got || {};
+  const items = DF_ITEMS.map(i => {
+    const on = i === 'Red Hearts' ? U.hearts > 0 : !!got[i];
+    const auto = i === 'Red Hearts';
+    return `<button type="button" class="df-item${on ? ' on' : ''}" ${edit && !auto ? `data-df-got="${esc(i)}"` : 'disabled'} aria-pressed="${on}">
+        <span class="df-item-ic">${on ? DF_ICON[i] || '&#10003;' : '&#9711;'}</span><b>${esc(i)}${auto && U.hearts ? ` &times;${U.hearts}` : ''}</b>
+        <small>${on ? (DF_SCORE[i] ? esc(DF_SCORE[i]) : 'unlocked') : auto ? 'from the track&rsquo;s heart circles' : 'tap when it&rsquo;s unlocked'}</small></button>`;
+  }).join('');
+  const unlocked = `<div class="df-sec"><div class="df-sec-h">&#128275;&nbsp;Unlocked <span>${U.cards.length + U.boxes.length + U.items.length} so far</span></div>
+      <div class="df-sub">The boxes</div><div class="df-cards two">${boxes}</div>
+      <div class="df-sub">Achievement cards <span>Box 3, from the track</span></div><div class="df-cards">${cards}</div>
+      <div class="df-sub">From the boxes <span>what the Achievement cards unlock: tick it as you do</span></div><div class="df-items">${items}</div></div>`;
+  // the next game: what goes in the box lid, and how to log it
+  const scoring = [...U.names].filter(n => DF_SCORE[n]);
+  const setup = `<div class="df-sec df-setup"><div class="df-sec-h">&#129523;&nbsp;Game ${next}: the setup <span>this campaign&rsquo;s components</span></div>
+      <ul>
+        <li>${U.boxes.length ? `Open box${U.boxes.length > 1 ? 'es' : ''}: <b>${U.boxes.join(', ')}</b>, and every Achievement card from them face up.` : 'No box open yet: the base game only.'}</li>
+        ${U.cards.length ? `<li>From Box 3: <b>${U.cards.join(', ')}</b>.</li>` : ''}
+        ${U.hearts ? `<li><b>${U.hearts} Red Heart${U.hearts > 1 ? 's' : ''}</b>.</li>` : ''}
+        ${U.items.filter(i => i !== 'Red Hearts').length ? `<li>Also unlocked: <b>${U.items.filter(i => i !== 'Red Hearts').join(', ')}</b>.</li>` : ''}
+        ${U.names.size ? '<li>Return 3 Landscape tiles unseen first, then mix in the Special tiles (the ones with a sign post).</li>' : ''}
+        ${scoring.length ? `<li>On the score sheet, section E: ${scoring.map(n => `<b>${esc(n)}</b> (${esc(DF_SCORE[n])})`).join(', ')}.</li>` : ''}
+      </ul>
+      ${edit && !c.status ? `<button type="button" class="rv-btn" data-df-log="${next}">Log Game ${next}</button>` : ''}
+      ${Object.keys(camps).length > 1 ? '<div class="rv-hint">Playing more than one campaign: keep each one&rsquo;s components apart, as the rulebook says; this list is this campaign&rsquo;s.</div>' : ''}</div>`;
+  // the High Score List, as on the sheet: your games in their rows
+  const rows = DF_TITLES.slice().reverse().filter((t, i, all) => {
+    const hit = scored.some(g => g.title.floor === t[0]);
+    const lo = best ? Math.min(...scored.map(g => g.title.floor)) : 0;
+    return hit || (best && t[0] >= lo && t[0] <= best.title.floor + 30) || (!best && t[0] <= 160);
+  }).reverse();
+  const ladder = `<div class="df-sec"><div class="df-sec-h">&#128220;&nbsp;High Score List <span>your titles, as on the Campaign sheet</span></div>
+      <div class="df-ladder">${rows.map(([f, t, n]) => {
+        const hits = scored.filter(g => g.title.floor === f);
+        return `<div class="df-rung${hits.length ? ' hit' : ''}"><span class="df-rung-s">${f || '0-99'}</span><b>${esc(t)}</b><span class="df-rung-x">${n}&#10007;</span><span class="df-rung-g">${hits.map(g => `<em title="${g.total} points">${g.num}</em>`).join('')}</span></div>`;
+      }).join('')}</div>
+      ${last && last.total != null ? `<div class="rv-hint">${_dfNextText(last)}</div>` : ''}</div>`;
+  // the games
+  const list = games.length ? `<div class="df-sec"><div class="df-sec-h">&#127922;&nbsp;The games</div>${games.slice().reverse().map(g => `<div class="df-game">
+      <span class="df-game-n">${g.num}</span>
+      <span class="df-game-m"><b>${g.total != null ? g.total : '&ndash;'}${g.title ? ` &middot; ${esc(g.title.title)}` : ''}</b><small>${esc(_gbDate(g.p.date))}${g.title ? ` &middot; ${g.title.circles} circle${g.title.circles === 1 ? '' : 's'}` : ''}${g.sheet ? ` &middot; tasks ${g.tasks}, flags ${g.flags}, track &amp; stream ${g.long}${g.open ? `, unlocked ${g.open}` : ''}` : ''}</small></span></div>`).join('')}</div>` : '';
+  return `${hero}${track}${setup}${unlocked}${ladder}${list}`;
+}
+// What more points would have done: the next rows up.
+function _dfNextText(g) {
+  const up = dfNextTitles(g.total, 2);
+  if (!up.length) return `Game ${g.num}: ${g.total}, the top of the list.`;
+  return `Game ${g.num} made ${g.title.title} (${g.title.circles} circle${g.title.circles === 1 ? '' : 's'}). ${up.map(([f, t, n]) => `${f}+ is ${t} (${n})`).join(', ')}.`;
+}
+function _dfAheadText(T) {
+  const o = T.options[0];
+  return o ? `Next up: ${DF_NODES[o.to].name}, ${o.togo} circle${o.togo === 1 ? '' : 's'} away.` : 'The whole track is crossed.';
+}
+
+async function _dfClick(ev) {
+  const t = ev.target.closest('[data-df-cross],[data-df-undo],[data-df-got],[data-df-log],[data-df-adopt]');
+  if (!t || t.disabled) return;
+  const camps = _pc.dorf || {};
+  if (t.dataset.dfAdopt != null) {
+    const u = _dfUntracked()[Number(t.dataset.dfAdopt)];
+    if (!u) return;
+    t.disabled = true;
+    try {
+      const now = Date.now();
+      const id = await pcCreate('dorf', { name: '', players: u.c.players, start: u.c.start, by: _navPlayer(), created: now, updated: now });
+      _pcOpen.dorf = id;
+      _pcDraft = null;
+    } catch (e) { console.warn('Dorfromantik: not kept', e); t.disabled = false; return; }
+    _dfRender();
+    return;
+  }
+  const id = _pcOpen.dorf, c = id && camps[id];
+  if (!c || !pcCanEdit(c)) return;
+  if (t.dataset.dfLog) {
+    const players = pcPlayers(c);
+    if (typeof logPlayWith === 'function') logPlayWith({ bggId: DF_BGGID, names: players, b: `Game ${t.dataset.dfLog}`, tab: 'campaign' });
+    return;
+  }
+  const games = dfGamesOf(id, c, camps);
+  const T = dfTrack(c, games);
+  if (t.dataset.dfCross) {
+    const before = T.reached.size;
+    const track = [...T.order, t.dataset.dfCross];
+    await pcPatch('dorf', id, { track });
+    const T2 = dfTrack(c, games);
+    const fresh = [...T2.reached].filter(k => !T.reached.has(k)).map(k => DF_NODES[k].name);
+    const heart = T2.hearts.length > T.hearts.length;
+    if (fresh.length || heart) _dfToast = `&#127881; ${[...fresh.map(n => `${n} unlocked`), heart ? 'a Red Heart' : ''].filter(Boolean).join(' &middot; ')}!`;
+    void before;
+  } else if (t.dataset.dfUndo != null) {
+    let track = T.order.slice();
+    for (let k = 0; k < 12 && track.length; k++) {
+      track = track.slice(0, -1);
+      if (dfTrack({ ...c, track }, games).order.length < T.order.length) break;
+    }
+    await pcPatch('dorf', id, { track });
+  } else if (t.dataset.dfGot) {
+    const name = t.dataset.dfGot;
+    const got = { ...(c.got || {}) };
+    if (got[name]) delete got[name]; else got[name] = true;
+    await pcPatch('dorf', id, { got: Object.keys(got).length ? got : null });
+  }
+  _dfRender();
+}
+
+// Play → Campaigns: where a campaign stands. { pct, text, done }
+function dorfSummary(id, c) {
+  const games = dfGamesOf(id, c, (typeof _pc !== 'undefined' && _pc.dorf) || {});
+  const T = dfTrack(c, games);
+  const U = dfUnlocked(c, T);
+  const best = games.reduce((b, g) => (g.total != null && (!b || g.total > b.total) ? g : b), null);
+  return { pct: Math.round(T.order.length / DF_TOTAL * 100), done: T.order.length >= DF_TOTAL,
+    text: games.length ? `${games.length} game${games.length === 1 ? '' : 's'} · best ${best ? best.total : '–'} · ${U.cards.length}/12 achievements` : 'Game 1 next' };
+}

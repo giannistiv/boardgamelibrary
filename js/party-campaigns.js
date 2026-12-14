@@ -17,6 +17,12 @@ const PC_KINDS = {
     count: 'The plays of these players from that day on count, any of them, with nobody else at the table.',
     builtin: { ilioupoli: { name: 'Ilioupoli Bros', players: ['Στιβ', 'Δημητρης', 'Μαντσος'], start: '2025-11-11', by: 'Στιβ' } },
   },
+  dorf: {
+    node: 'dorfCampaigns', bggId: 370591, sub: 'dorf', name: 'Dorfromantik', color: '#8fb35a',
+    what: 'The Campaign sheet: the High Score List, the Advancement track and everything you unlock (js/dorf-campaign.js).',
+    count: 'A game counts with exactly these players (or the only campaign that has all of them, when someone misses one).',
+    builtin: {},
+  },
   gauntlet: {
     node: 'mcGauntlet/runs', bggId: 285774, sub: 'gauntlet', name: 'Marvel Champions Gauntlet', color: '#d9534f', exact: true,
     what: 'Every villain in release order, on Expert. Before each box everyone draws three heroes and spins for an aspect; a hero once played is spent.',
@@ -97,6 +103,7 @@ function pcSummary(kind, id, c) {
     if (!cp) return { pct: 0, text: plays.length ? `${plays.length} play${plays.length === 1 ? '' : 's'}, no chapter logged` : 'No chapter played yet', done: false };
     return { pct: cp.pct, text: cp.reachedText || cp.stageText, done: cp.current >= cp.total };
   }
+  if (kind === 'dorf') return typeof dorfSummary === 'function' ? dorfSummary(id, c) : null;
   return typeof gauntletSummary === 'function' ? gauntletSummary(id, c) : null;
 }
 function _pcState(kind, id, c) {

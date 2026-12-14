@@ -414,6 +414,7 @@ const EX_SHEETS = [
   { kind: 'bb', id: () => (typeof BB_BGGID !== 'undefined' ? BB_BGGID : 0), what: 'The deck of scenarios, the items you&rsquo;ve unlocked and every attempt' },
   { kind: 'dcc', id: () => (typeof DCC_BGGID !== 'undefined' ? DCC_BGGID : 0), what: 'The campaign sheet floor by floor, XP and benefits, and the Arcade high scores' },
   { kind: 'dtm', id: () => (typeof DTM_BGGID !== 'undefined' ? DTM_BGGID : 0), what: 'The 20 Missions, their villains, and everyone&rsquo;s Perk Sheet' },
+  { kind: 'dorf', id: () => (typeof DF_BGGID !== 'undefined' ? DF_BGGID : 0), what: 'The High Score List, the Advancement track and everything you unlock' },
 ];
 let _exSheets = null;      // kind → the viewer's campaigns [{cid, name, pct, text, done, at}], once loaded
 let _exSheetsFor = null;   // whose they are
@@ -460,7 +461,7 @@ async function _exLoadSheets() {
       const sum = dtmSummary(me);
       if (sum) add('dtm', 'sheet', { updated: Date.now() }, sum, 'Your Perk Sheet');
     }).catch(e => console.warn('Campaigns: Dice Throne Missions', e)),
-    ...['oath', 'gauntlet'].map(kind => typeof pcLoad === 'function' && pcLoad(kind).then(camps => {
+    ...['oath', 'gauntlet', 'dorf'].map(kind => typeof pcLoad === 'function' && pcLoad(kind).then(camps => {
       for (const cid in camps) if (pcIsMine(camps[cid])) add(kind, cid, camps[cid], pcSummary(kind, cid, camps[cid]), camps[cid].name || pcPlayers(camps[cid]).join(', '));
     }).catch(e => console.warn('Campaigns:', kind, e))),
   ]);
@@ -570,6 +571,7 @@ function wireCampaignsTab(container) {
     if (kind === 'bb' && cid) { _bbId = cid; _bbDraft = null; _bbTab = 'camp'; _bbRes = null; }
     if (kind === 'dcc' && cid) { _dcId = cid; _dcDraft = null; _dcTab = 'camp'; _dcRes = null; }
     if (kind === 'dtm') { _dtmTab = 'missions'; _dtmWho = typeof _navPlayer === 'function' ? _navPlayer() : null; }
+    if (kind === 'dorf' && cid) { _pcOpen.dorf = cid; _pcDraft = null; }
     _modalTab = kind === 'plays' ? 'plays' : 'campaign';
     _modalTabFor = game.bggId;
     openModal(game);

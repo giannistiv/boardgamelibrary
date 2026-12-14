@@ -94,8 +94,17 @@ function _ssGroups(sheet, n) {
 }
 function _ssReps(gi, g) { return g.rep == null ? 1 : Math.max(g.min || 1, (_ss.reps[gi] || 0)); }
 const _ssCell = (gi, r, ri) => `${gi}.${r}.${ri}`;
-// An expansion's row shows when the play has that expansion, or on "+ Expansion rows".
-const _ssShows = (row) => !row.opt || _ss.opt || !!(row.x && row.x.some(id => (_ss.x || []).includes(Number(id))));
+// An expansion's row shows when the play has that expansion, or on "+ Expansion rows";
+// a campaign's unlockable (row.u: Dorfromantik's section E) once the campaign at
+// the table has it (js/dorf-campaign.js).
+const _ssShows = (row) => !row.opt || _ss.opt || !!(row.x && row.x.some(id => (_ss.x || []).includes(Number(id))))
+  || !!(row.u && _ssUnlocked().has(row.u));
+function _ssUnlocked() {
+  // a shared sheet's one column is "Together": the players are the play's
+  const names = typeof _lp !== 'undefined' && _lp && Number(_lp.bggId) === Number(_ss.bggId) && Array.isArray(_lp.sc) ? _lp.sc.map(p => p.n) : _ss.names;
+  const u = typeof dorfUnlockedFor === 'function' ? dorfUnlockedFor(_ss.bggId, names) : null;
+  return u || new Set();
+}
 // a cell as typed: "12", "2,5", or a sum like "14+10" (js/records.js reads scores so)
 const _ssNum = (v) => {
   const t = String(v || '').replace(',', '.');
@@ -242,7 +251,8 @@ function _ssRender() {
   const names = _ss.names;
   const game = findGameByBggId(_ss.bggId);
   const groups = _ssGroups(_ss.sheet, names.length);
-  const hasOpt = groups.some(({ g }) => g.rows.some(r => r.opt && !(r.x && r.x.some(id => (_ss.x || []).includes(Number(id))))));
+  const hasOpt = groups.some(({ g }) => g.rows.some(r => r.opt && !(r.x && r.x.some(id => (_ss.x || []).includes(Number(id)))) && !(r.u && _ssUnlocked().has(r.u))));
+  const optWhat = groups.some(({ g }) => g.rows.some(r => r.opt && r.u)) ? 'rows for what&rsquo;s still locked' : 'expansion rows';
   const cols = names.length;
   const me = (i) => (_ss.join && i === _ss.me ? ' me' : '');
   const head = names.map((n, i) => `<th class="ss-p${me(i)}" scope="col" title="${esc(n)}"><span class="lp-avatar" aria-hidden="true">${avatarInner(n)}</span><span class="ss-pn">${esc(String(n).split(/[\s-]/)[0])}</span></th>`).join('');
@@ -257,7 +267,7 @@ function _ssRender() {
         const key = _ssCell(gi, r, ri);
         const cell = _ss.v[key] || {};
         const worth = typeof row.v === 'number' ? ` <small>${row.neg ? '−' : '+'}${row.v}</small>` : row.v === 'win' ? ' <small>wins</small>' : row.v === 'lose' || row.v === 'zero' ? ' <small>out</small>' : '';
-        const hint = _ssHint(row.l);
+        const hint = row.h || _ssHint(row.l);
         const label = `${row.neg && row.t !== 'check' && row.t !== 'radio' ? '<span class="ss-neg">−</span>' : ''}${esc(String(row.l).replace(/\{round(Label)?\}/g, r))}${worth}${
           hint ? `<span class="ss-hint" title="${esc(hint)}">${esc(hint)}</span>` : ''}`;
         body += `<tr class="${row.t === 'stat' ? 'ss-stat' : ''}"><th class="ss-lab" scope="row">${label}</th>${names.map((n, i) => {
@@ -285,7 +295,7 @@ function _ssRender() {
           <tbody>${body}</tbody>
           <tfoot><tr><th class="ss-lab" scope="row">Total${_ss.pace && _ss.pace.some(Boolean) ? '<small class="ss-pace-h">their average and best</small>' : ''}</th>${names.map((n, i) => `<td class="ss-tot${me(i)}" data-ss-tot="${i}"><b></b><small></small></td>`).join('')}</tr></tfoot>
         </table>
-        ${hasOpt ? `<button type="button" class="lp-textbtn ss-opt" data-ss="opt">${_ss.opt ? 'Hide the expansion rows' : '+ Expansion rows'}</button>` : ''}
+        ${hasOpt ? `<button type="button" class="lp-textbtn ss-opt" data-ss="opt">${_ss.opt ? `Hide the ${optWhat}` : `+ The ${optWhat}`}</button>` : ''}
         ${_ss.key !== 'rounds' ? '<div class="lp-hint ss-from">The rows of the score sheet you last used for it in BG Stats.</div>' : ''}
       </div>
       <footer class="lp-foot">

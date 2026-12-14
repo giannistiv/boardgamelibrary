@@ -440,15 +440,17 @@ function shareTextPlay(bggId, play) {
 // ── Games with a part of their own ──
 // Dorfromantik: this game's score by part, and where it stands in the campaign.
 SC_FLAIR[370591] = (play) => {
-  if (typeof _dorfGame !== 'function') return null;
-  const g = _dorfGame(play);
+  if (typeof dfGame !== 'function') return null;
+  const g = dfGame(play);
   if (g.total == null) return null;
-  const camps = typeof _dorfCampaigns === 'function' ? _dorfCampaigns((PLAY_HISTORY[370591] || []).filter(p => (p.sc || []).some(s => (play.sc || []).some(x => x.n === s.n)))) : [];
-  const camp = camps.find(c => c.games.some(x => x.p === play));
+  // its campaign: the one kept for this table (js/dorf-campaign.js), or the table's games
+  const kept = typeof _pc !== 'undefined' && _pc.dorf ? dfCampaignOf(play, _pc.dorf) : null;
+  const camp = kept ? { games: dfGamesOf(kept, _pc.dorf[kept], _pc.dorf) }
+    : dfGuessCampaigns(PLAY_HISTORY[370591] || []).find(c => c.games.some(x => x.p === play));
   const high = camp ? Math.max(...camp.games.map(x => x.total || 0)) : g.total;
   const parts = [['Tasks', g.tasks, '#6aa84f'], ['Flags', g.flags, '#e0b84a'], ['Track & Stream', g.long, '#5b9bd5'], ['Unlocked', g.open, '#d46a8a']].filter(p => p[1] > 0);
   return {
-    title: `${g.n ? `Game ${g.n} of the campaign` : 'The campaign'}${g.total >= high && camp && camp.games.length > 1 ? ' · a new high score' : high > g.total ? ` · high score ${_scNum(high)}` : ''}`,
+    title: `${g.n ? `Game ${g.n}` : 'The campaign'} · ${g.title.title}${g.total >= high && camp && camp.games.length > 1 ? ' · a new high score' : high > g.total ? ` · high score ${_scNum(high)}` : ''}`,
     h: 170,
     draw(ctx, x, y, w) {
       const sum = parts.reduce((a, p) => a + p[1], 0) || 1;
@@ -473,10 +475,8 @@ SC_FLAIR[370591] = (play) => {
         ctx.fillText(t, lx + 28, y + 114);
         lx += ctx.measureText(t).width + 60;
       });
-      if (g.circles != null) {
-        ctx.fillStyle = SC_TEXT3;
-        ctx.fillText(`${g.circles} circles crossed on the Campaign sheet`, x, y + 160);
-      }
+      ctx.fillStyle = SC_TEXT3;
+      ctx.fillText(`${g.title.circles} circle${g.title.circles === 1 ? '' : 's'} on the Advancement track`, x, y + 160);
     },
   };
 };

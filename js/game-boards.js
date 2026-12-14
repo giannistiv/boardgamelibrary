@@ -788,100 +788,140 @@ gbRegister(MIND_BGGID, {
 });
 
 // ════════════════════════════ Dorfromantik: the campaign ════════════════════════════
-// The user, 27 Nov 2026, before a weekend of it: "Prepare me something". Each
-// game logged with its score sheet (data/scoresheets.js: the pad's B tasks,
-// C flags, D longest Track and Stream, E unlocked, and the circles crossed on
-// the Campaign sheet) becomes a bar here, game by game, with the High Score
-// List row it lands in. The circles per row are printed on the Campaign sheet
-// (not published), so the app adds up the ones you write down.
+// The user, 27 Nov 2026, before a weekend of it: "Prepare me something"; and
+// 14 Dec 2026, with two campaigns going: "I love the stats in the page, keep
+// them but also add more". The games of one campaign at a time (chips switch;
+// the campaigns kept on its Campaign tab, js/dorf-campaign.js, or else one per
+// table), each a bar split by the Scoresheet's parts, with the title the High
+// Score List gives it; then where the points come from, the bests, the trend
+// and what the next titles need. The Advancement track and what's unlocked
+// are on the Campaign tab.
 const DORF_BGGID = 370591;
-const DORF_PARTS = [['tasks', 'Tasks', 0], ['flags', 'Flags', 1], ['long', 'Track & Stream', 1], ['open', 'Unlocked', 2]];
-function _dorfGame(p) {
-  const total = Math.max(...(p.sc || []).map(_gbScore).filter(v => v != null), -Infinity);
-  const out = { p, total: isFinite(total) ? total : null, n: Number((String(p.b || '').match(/\bgame\s*0*(\d+)/i) || [])[1]) || 0,
-    tasks: 0, flags: 0, long: 0, open: 0, circles: null, rows: {}, sheet: false };
-  const s = p.ss && typeof scoreSheetUnpack === 'function' ? scoreSheetUnpack(p.ss, p.sc) : null;
-  if (!s || !s.sheet || !s.sheet.g) return out;
-  out.sheet = true;
-  s.sheet.g.forEach((g, gi) => g.rows.forEach((row, ri) => {
-    const cell = s.v[`${gi}.1.${ri}`] || {};
-    const raw = Object.values(cell)[0];
-    if (raw == null || raw === '') return;
-    const v = typeof _recScore === 'function' ? _recScore(raw) : Number(raw);
-    if (v == null || !isFinite(v)) return;
-    out.rows[row.l] = v;
-    if (row.t === 'stat') { if (/circle/i.test(row.l)) out.circles = v; return; }
-    if (gi === 0) out.tasks += v;
-    else if (gi === 1) { if (/flag/i.test(row.l)) out.flags += v; else out.long += v; }
-    else out.open += v;
-  }));
-  return out;
-}
-// A campaign: the same table, game numbers going up (Game 1 starts a new one).
-function _dorfCampaigns(plays) {
-  const camps = [];
-  const when = (g) => (g.p.t || g.p.date) + (g.p.e || '');
-  // in play order; games logged at the same time by their number
-  for (const g of plays.map(_dorfGame).sort((a, b) => when(a).localeCompare(when(b)) || a.n - b.n)) {
-    const who = new Set(g.p.sc.map(s => _gbCanon(s.n)));
-    const cur = camps[camps.length - 1];
-    const last = cur && cur.games[cur.games.length - 1];
-    const same = last && [...who].filter(n => last.who.has(n)).length >= Math.min(2, who.size, last.who.size);
-    if (!cur || !same || g.n === 1 && last.n >= 1) camps.push({ games: [] });
-    g.who = who;
-    camps[camps.length - 1].games.push(g);
+const DORF_PARTS = [['tasks', 'Tasks'], ['flags', 'Flags'], ['long', 'Track & Stream'], ['open', 'Unlocked']];
+const DORF_TASKS = [['Forest tasks', 'Forest', '#3f8f4a'], ['Grain tasks', 'Grain', '#d9b440'], ['Village tasks', 'Village', '#c9574a'], ['Track tasks', 'Track', '#8a7a68'], ['Stream tasks', 'Stream', '#4d9bd6']];
+const DORF_FLAGS = [['Green Flags', 'Green', '#5aa457'], ['Yellow Flags', 'Yellow', '#e0b84a'], ['Red Flags', 'Red', '#d1604f']];
+let _dorfPick = null;   // the campaign on show (its id, or its table)
+function _dorfCampaigns(mine) {
+  const camps = (typeof _pc !== 'undefined' && _pc.dorf) || null;
+  const me = _gbMe();
+  const out = [];
+  if (camps && typeof dfGamesOf === 'function') {
+    for (const [id, c] of Object.entries(camps)) {
+      if (!pcIsMine(c)) continue;
+      const games = dfGamesOf(id, c, camps);
+      if (games.length || !c.status) out.push({ id, key: id, c, games, name: c.name || pcPlayers(c).join(', ') });
+    }
   }
-  return camps;
+  const loose = typeof dfGuessCampaigns === 'function'
+    ? dfGuessCampaigns(mine.filter(p => !camps || !dfCampaignOf(p, camps))) : [];
+  for (const g of loose) out.push({ id: null, key: g.key, c: g.c, games: g.games, name: g.c.players.map(n => String(n).split(/[\s-]/)[0]).join(', ') });
+  void me;
+  const last = (x) => (x.games.length ? (x.games[x.games.length - 1].p.t || x.games[x.games.length - 1].p.date) : '');
+  return out.sort((a, b) => last(b).localeCompare(last(a)));
 }
 gbRegister(DORF_BGGID, {
   always: true,
   board: (game, mine) => {
-    const head = _gbHead('&#127806; Your campaign', mine.length ? '' : 'Game 1 next');
-    if (!mine.length) {
-      return `${head}${_gbNote('Log each game with the <b>score sheet</b> in Log a play: the tasks, Flags, longest Track and Stream, and the circles you crossed on the Campaign sheet. Your campaign builds up here, game by game. The Rules tab has the turn and the scoring.')}`;
+    const head = (count) => _gbHead('&#127806; Your campaign' + (count > 1 ? 's' : ''), count ? '' : 'Game 1 next');
+    if (!mine.length || typeof dfGame !== 'function') {
+      return `${head(0)}${_gbNote('Log each game with the <b>score sheet</b> in Log a play: the tasks, Flags, the longest Track and Stream and what you&rsquo;ve unlocked. Each campaign builds up here, game by game; its Advancement track and everything it unlocks are on the <b>Campaign</b> tab. The Rules tab has the turn and the scoring.')}`;
     }
     const camps = _dorfCampaigns(mine);
-    const camp = camps[camps.length - 1];
-    const G = camp.games;
+    const cur = camps.find(x => x.key === _dorfPick) || camps[0];
+    _dorfPick = cur.key;
+    const G = cur.games;
+    const chips = camps.length > 1 ? `<div class="dorf-chips">${camps.map(x => `<button type="button" class="dorf-chip${x === cur ? ' on' : ''}" data-dorf-pick="${_gbEsc(x.key)}"><b>${_gbEsc(x.name)}</b><span>${x.games.length} game${x.games.length === 1 ? '' : 's'}</span></button>`).join('')}</div>` : '';
     const scored = G.filter(g => g.total != null);
     const best = scored.reduce((b, g) => (!b || g.total > b.total ? g : b), null);
     const avg = scored.length ? scored.reduce((a, g) => a + g.total, 0) / scored.length : null;
-    const circles = G.reduce((a, g) => a + (g.circles || 0), 0);
-    const anyCircles = G.some(g => g.circles != null);
+    const T = typeof dfTrack === 'function' ? dfTrack(cur.c, G) : null;
+    const U = T && typeof dfUnlocked === 'function' ? dfUnlocked(cur.c, T) : null;
     const max = Math.max(1, ...scored.map(g => g.total));
-    const bars = G.map((g, k) => {
-      const num = g.n || k + 1;
-      if (g.total == null) return `<div class="dorf-bar empty" title="Game ${num}: no score logged"><span class="dorf-stack"></span><b>&ndash;</b><small>${num}</small></div>`;
+    const bars = G.map((g) => {
+      if (g.total == null) return `<div class="dorf-bar empty" title="Game ${g.num}: no score logged"><span class="dorf-stack"></span><b>&ndash;</b><small>${g.num}</small></div>`;
       const segs = g.sheet ? DORF_PARTS.map(([key]) => g[key] > 0 ? `<i class="dorf-${key}" style="height:${(g[key] / max * 100).toFixed(1)}%"></i>` : '').join('')
         : `<i class="dorf-total" style="height:${(g.total / max * 100).toFixed(1)}%"></i>`;
-      const tip = `Game ${num} · ${_gbNum(g.total)}${g.sheet ? ` · tasks ${g.tasks}, Flags ${g.flags}, Track & Stream ${g.long}${g.open ? `, unlocked ${g.open}` : ''}` : ''}${g.circles != null ? ` · ${g.circles} circles` : ''} · ${_gbDate(g.p.date)}`;
-      return `<div class="dorf-bar${g === best ? ' best' : ''}" title="${_gbEsc(tip)}"><span class="dorf-stack">${segs}</span><b>${_gbNum(g.total)}</b><small>${num}</small></div>`;
+      const tip = `Game ${g.num} · ${_gbNum(g.total)} · ${g.title.title} (${g.title.circles} circles)${g.sheet ? ` · tasks ${g.tasks}, Flags ${g.flags}, Track & Stream ${g.long}${g.open ? `, unlocked ${g.open}` : ''}` : ''} · ${_gbDate(g.p.date)}`;
+      return `<div class="dorf-bar${g === best ? ' best' : ''}" title="${_gbEsc(tip)}"><span class="dorf-stack">${segs}</span><b>${_gbNum(g.total)}</b><small>${g.num}</small><em>${_gbEsc(g.title.title)}</em></div>`;
     }).join('');
-    // the High Score List: each game in the row its score rounds down to
-    const rows = {};
-    G.forEach((g, k) => { if (g.total != null) (rows[Math.floor(g.total / 10) * 10] = rows[Math.floor(g.total / 10) * 10] || []).push(g.n || k + 1); });
-    const list = Object.keys(rows).map(Number).sort((a, b) => b - a).map(r => `<div class="dorf-hs"><b>${r}</b><span>${rows[r].map(n => `<em>${n}</em>`).join('')}</span></div>`).join('');
+    // where the points come from: each part's average a game, and its share
+    const sheets = G.filter(g => g.sheet && g.total != null);
+    const mean = (f) => (sheets.length ? sheets.reduce((a, g) => a + f(g), 0) / sheets.length : 0);
+    const partAvg = DORF_PARTS.map(([k, l]) => [k, l, mean(g => g[k])]);
+    const partSum = partAvg.reduce((a, x) => a + x[2], 0) || 1;
+    const parts = sheets.length ? `<div class="gb-sub">Where the points come from <span>a game, on average</span></div>
+      <div class="dorf-share">${partAvg.filter(x => x[2] > 0).map(([k, l, v]) => `<i class="dorf-${k}" style="flex:${v.toFixed(2)}" title="${_gbEsc(l)}: ${_gbNum(v)}"></i>`).join('')}</div>
+      <div class="dorf-parts">${partAvg.map(([k, l, v]) => `<span><i class="dorf-${k}"></i>${_gbEsc(l)} <b>${_gbNum(v)}</b><small>${Math.round(v / partSum * 100)}%</small></span>`).join('')}</div>` : '';
+    // the five kinds of Task, and the three Flags
+    const mini = (list) => {
+      const vals = list.map(([row, l, col]) => {
+        const have = sheets.filter(g => g.rows[row] != null);
+        const v = have.length ? have.reduce((a, g) => a + g.rows[row], 0) / have.length : null;
+        const top = have.reduce((b, g) => (!b || g.rows[row] > b.rows[row] ? g : b), null);
+        return { l, col, v, top };
+      });
+      const m = Math.max(1, ...vals.map(x => x.v || 0));
+      return vals.map(x => `<div class="dorf-mini"><span>${_gbEsc(x.l)}</span><span class="dorf-mini-bar"><i style="width:${x.v ? Math.max(4, x.v / m * 100) : 0}%;background:${x.col}"></i></span><b>${x.v != null ? _gbNum(x.v) : '&ndash;'}</b><small>${x.top ? `best ${_gbNum(x.top.rows[DORF_TASKS.concat(DORF_FLAGS).find(t => t[1] === x.l)[0]])}` : ''}</small></div>`).join('');
+    };
+    const kinds = sheets.length ? `<div class="dorf-two"><div><div class="gb-sub">Tasks by kind <span>points a game</span></div>${mini(DORF_TASKS)}</div><div><div class="gb-sub">Flags <span>points a game</span></div>${mini(DORF_FLAGS)}</div></div>` : '';
     // best in each part of the pad
     const top = (label) => { let b = null; for (const g of G) { const v = g.rows[label]; if (v != null && (!b || v > b.v)) b = { v, g }; } return b; };
     const bests = [['Longest Track', '&#128642;'], ['Longest Stream', '&#127754;'], ['Green Flags', '&#127794;'], ['Yellow Flags', '&#127806;'], ['Red Flags', '&#127968;']]
-      .map(([l, ic]) => { const b = top(l); return b ? `<span class="dorf-b">${ic} ${_gbEsc(l)} <b>${_gbNum(b.v)}</b></span>` : ''; }).join('');
+      .map(([l, ic]) => { const b = top(l); return b ? `<span class="dorf-b">${ic} ${_gbEsc(l)} <b>${_gbNum(b.v)}</b> <small>G${b.g.num}</small></span>` : ''; }).join('');
     const taskBest = G.reduce((b, g) => (g.sheet && (!b || g.tasks > b.tasks) ? g : b), null);
-    const last = G[G.length - 1];
-    const nextN = (last.n || G.length) + 1;
-    const ppl = [...new Map(G.flatMap(g => g.p.sc.map(s => [_gbCanon(s.n), s.n]))).values()];
-    return `${head}
-      <div class="dorf-who">${ppl.map(_gbFirst).join(', ')} · since ${_gbDate(G[0].p.date)}${camps.length > 1 ? ` · ${camps.length - 1} earlier campaign${camps.length > 2 ? 's' : ''}` : ''}</div>
+    // the High Score List: each game in its row, with its title and circles
+    const rows = {};
+    scored.forEach(g => { (rows[g.title.floor] = rows[g.title.floor] || { t: g.title, games: [] }).games.push(g.num); });
+    const list = Object.keys(rows).map(Number).sort((a, b) => b - a).map(r => `<div class="dorf-hs"><b>${r || '0-99'}</b><span class="dorf-hs-t">${_gbEsc(rows[r].t.title)} <small>${rows[r].t.circles}&#10007;</small></span><span>${rows[r].games.map(n => `<em>${n}</em>`).join('')}</span></div>`).join('');
+    // the trend, and what the next titles need
+    const last = scored[scored.length - 1];
+    const prev = scored[scored.length - 2];
+    const trend = last && prev ? `Game ${last.num}: ${last.total}, ${last.total >= prev.total ? `${last.total - prev.total} up on` : `${prev.total - last.total} down on`} Game ${prev.num}.` : '';
+    const up = last && typeof dfNextTitles === 'function' ? dfNextTitles(best.total, 2) : [];
+    const aim = up.length ? ` To beat your best: ${up.map(([f, t, n]) => `${f}+ is ${t} (${n} circles)`).join(', ')}.` : '';
+    const nextN = (G.length ? G[G.length - 1].num : 0) + 1;
+    const others = camps.filter(x => x !== cur && x.games.some(g => g.total != null));
+    const across = others.length ? (() => {
+      const all = camps.flatMap(x => x.games.filter(g => g.total != null).map(g => ({ g, x })));
+      const b = all.reduce((m, y) => (!m || y.g.total > m.g.total ? y : m), null);
+      return b ? `<div class="dorf-across">&#127942; Best in any campaign: <b>${b.g.total}</b> (${_gbEsc(b.g.title.title)}), ${_gbEsc(b.x.name)}, Game ${b.g.num}.</div>` : '';
+    })() : '';
+    const open = `<button type="button" class="dorf-sheetbtn" data-dorf-open="${_gbEsc(cur.id || '')}"><span>&#129406; The campaign sheet</span><small>${T ? `${T.order.length} of ${typeof DF_TOTAL !== 'undefined' ? DF_TOTAL : 123} circles${T.left ? ` &middot; <b>${T.left} to cross</b>` : ''}${U ? ` &middot; ${U.cards.length}/12 achievements` : ''}` : ''} &rsaquo;</small></button>`;
+    const ppl = cur.c.players || [];
+    return `${head(camps.length)}${chips}
+      <div class="dorf-who">${ppl.map(_gbFirst).join(', ')} &middot; since ${_gbDate(cur.c.start || (G[0] && G[0].p.date))}${cur.id ? '' : ' &middot; <i>not kept as a campaign yet</i>'}</div>
       <div class="gb-stats">
         <div class="pb-stat"><b>${G.length}</b><span>Games</span></div>
         <div class="pb-stat"><b>${best ? _gbNum(best.total) : '–'}</b><span>High score</span></div>
         <div class="pb-stat"><b>${avg != null ? _gbNum(avg) : '–'}</b><span>Average</span></div>
-        ${anyCircles ? `<div class="pb-stat"><b>${circles}</b><span>Circles crossed</span></div>` : ''}
+        <div class="pb-stat"><b class="dorf-title">${best ? _gbEsc(best.title.title) : '–'}</b><span>Best title</span></div>
       </div>
+      ${open}
       <div class="dorf-bars">${bars}</div>
       <div class="dorf-key"><span><i class="dorf-tasks"></i>Tasks</span><span><i class="dorf-flags"></i>Flags</span><span><i class="dorf-long"></i>Track &amp; Stream</span><span><i class="dorf-open"></i>Unlocked</span></div>
-      ${bests || taskBest ? `<div class="gb-sub">Bests</div><div class="dorf-bests">${taskBest ? `<span class="dorf-b">&#9989; Tasks <b>${_gbNum(taskBest.tasks)}</b></span>` : ''}${bests}</div>` : ''}
-      ${list ? `<div class="gb-sub">High Score List <span>the row each game went in, as on the Campaign sheet</span></div><div class="dorf-hss">${list}</div>` : ''}
-      ${_gbNote(`Next: <b>Game ${nextN}</b>. Before you start, tick on the score sheet everything you&rsquo;ve unlocked so far${anyCircles ? '' : '; and write the circles you crossed in the sheet&rsquo;s last row, to see them add up here'}.`)}`;
+      ${parts}${kinds}
+      ${bests || taskBest ? `<div class="gb-sub">Bests</div><div class="dorf-bests">${taskBest ? `<span class="dorf-b">&#9989; Tasks <b>${_gbNum(taskBest.tasks)}</b> <small>G${taskBest.num}</small></span>` : ''}${bests}</div>` : ''}
+      ${list ? `<div class="gb-sub">High Score List <span>each game&rsquo;s row: its title and the circles it gave</span></div><div class="dorf-hss">${list}</div>` : ''}
+      ${across}
+      ${_gbNote(`${trend}${aim} Next: <b>Game ${nextN}</b>.`)}`;
+  },
+  wire: (root, game) => {
+    const box = root.querySelector('.gb-board[data-gb="370591"]') || root;
+    box.addEventListener('click', (e) => {
+      const pick = e.target.closest('[data-dorf-pick]');
+      if (pick) { _dorfPick = pick.dataset.dorfPick; _modalTab = 'plays'; _modalTabFor = DORF_BGGID; openModal(game); return; }
+      const open = e.target.closest('[data-dorf-open]');
+      if (open) {
+        if (open.dataset.dorfOpen && typeof _pcOpen !== 'undefined') { _pcOpen.dorf = open.dataset.dorfOpen; _pcDraft = null; }
+        _modalTab = 'campaign'; _modalTabFor = DORF_BGGID; openModal(game);
+      }
+    });
+    // the campaigns kept: their names and games, once they're in
+    if (typeof pcLoad === 'function' && typeof _pc !== 'undefined' && !_pc.dorf) {
+      pcLoad('dorf').then(() => {
+        if (document.getElementById('modal-overlay').classList.contains('open') && _modalTabFor === DORF_BGGID && _modalTab !== 'campaign') { _modalTab = 'plays'; openModal(game); }
+      }).catch(() => {});
+    }
   },
 });
 
