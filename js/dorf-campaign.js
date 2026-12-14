@@ -15,7 +15,9 @@
 //   - "Your Achievements": the Box 3 cards (the top list) and what Boxes 1, 2,
 //     4 and 5 unlock (the bottom list: what the Achievement cards' backs give).
 // Only names and how they score (from the Scoresheet) are here: what the
-// cards and boxes do stays in the box.
+// cards and boxes do stays in the box. Two links the user told (14 Dec 2026):
+// Box 1 gives the first heart, the Golden Heart; and Heart's Desire opens
+// Box 4. What opens Box 5 isn't known here: it's ticked when a card says so.
 //
 // A campaign is a party (js/party-campaigns.js, kind 'dorf'): its players, a
 // name and the day it starts. A game counts for the campaign with exactly its
@@ -127,7 +129,7 @@ const DF_ACH = ['Castle', 'Circus', 'Clouds', 'Deer', 'Farm', 'Forest Tunnel', '
 const DF_ITEMS = ['Balloon Launch Site', 'Construction Site', 'Flag Festival', 'Forest Cabin', 'Golden Heart', 'Harbor', 'Harvest Festival',
   'Heart’s Desire', 'Locomotive', 'On the Road to Success', 'Red Hearts', 'Ship', 'Train Station', 'Watchtower'];
 const DF_ICON = {
-  'Box 1': '&#128230;', 'Box 2': '&#128230;', 'Castle': '&#127984;', 'Circus': '&#127914;', 'Clouds': '&#9729;&#65039;', 'Deer': '&#129420;',
+  'Box 1': '&#128230;', 'Box 2': '&#128230;', 'Box 4': '&#128230;', 'Box 5': '&#128230;', 'Castle': '&#127984;', 'Circus': '&#127914;', 'Clouds': '&#9729;&#65039;', 'Deer': '&#129420;',
   'Farm': '&#129716;', 'Forest Tunnel': '&#127794;', 'Grain Tunnel': '&#127806;', 'Hill': '&#9968;&#65039;', 'Shepherdess': '&#128017;',
   'Signalman': '&#128678;', 'Village Tunnel': '&#127968;', 'Warehouse': '&#127981;', 'Balloon Launch Site': '&#127880;',
   'Construction Site': '&#127959;&#65039;', 'Flag Festival': '&#127988;', 'Forest Cabin': '&#128726;', 'Golden Heart': '&#128155;',
@@ -264,11 +266,19 @@ function dfTrack(c, games) {
   return { earned, crossed, order, forced, reached: new Set(Object.keys(reachedAt)), reachedAt, hearts, dist, left: Math.max(0, earned - order.length), options: options() };
 }
 // Everything a campaign has unlocked: { names: Set, boxes, cards, hearts, items }
+// An item that comes by itself: { why } (Red Hearts from the track, the Golden
+// Heart with Box 1), or null when it's ticked by hand.
+function dfAuto(item, T) {
+  if (item === 'Red Hearts') return { on: T.hearts.length > 0, why: 'from the track&rsquo;s heart circles' };
+  if (item === 'Golden Heart') return { on: T.reached.has('B1'), why: 'comes with Box 1' };
+  return null;
+}
 function dfUnlocked(c, T) {
   const cards = DF_ACH.filter(a => Object.values(DF_NODES).some((N, k) => N.name === a && T.reached.has(Object.keys(DF_NODES)[k])));
-  const boxes = ['B1', 'B2'].filter(n => T.reached.has(n)).map(n => DF_NODES[n].name);
   const got = (c && c.got) || {};
-  const items = DF_ITEMS.filter(i => i === 'Red Hearts' ? T.hearts.length > 0 : !!got[i]);
+  const boxes = ['B1', 'B2'].filter(n => T.reached.has(n)).map(n => DF_NODES[n].name)
+    .concat(got['Heart’s Desire'] ? ['Box 4'] : [], got['Box 5'] ? ['Box 5'] : []);
+  const items = DF_ITEMS.filter(i => { const a = dfAuto(i, T); return a ? a.on : !!got[i]; });
   return { names: new Set([...cards, ...items, ...boxes]), boxes, cards, hearts: T.hearts.length, items };
 }
 // For the score sheet (js/score-sheet.js): what the campaign at this table has
@@ -422,14 +432,20 @@ function _dfCampaignHtml(id, c) {
     const k = nodeOf(a), on = T.reached.has(k), g = T.reachedAt[k];
     return card(a, on, g, on ? `Game ${g ? g.num : '?'}${DF_SCORE[a] ? ` &middot; ${esc(DF_SCORE[a])}` : ''}` : togo(a));
   }).join('');
-  const boxes = ['B1', 'B2'].map(k => card(nm(k), T.reached.has(k), T.reachedAt[k], T.reached.has(k) ? `opened in Game ${(T.reachedAt[k] || {}).num || '?'}` : togo(nm(k)))).join('');
   const got = c.got || {};
+  // Boxes 1 and 2 from the track; Box 4 with Heart's Desire; Box 5 ticked when a card opens it
+  const box5 = `<button type="button" class="df-card df-box5${got['Box 5'] ? ' on' : ''}" ${edit ? 'data-df-got="Box 5"' : 'disabled'} aria-pressed="${!!got['Box 5']}">
+      <span class="df-card-ic">${got['Box 5'] ? DF_ICON['Box 1'] : '&#128274;'}</span><b>Box 5</b><small>${got['Box 5'] ? 'opened' : 'tap when a card opens it'}</small></button>`;
+  const boxes = ['B1', 'B2'].map(k => card(nm(k), T.reached.has(k), T.reachedAt[k], T.reached.has(k) ? `opened in Game ${(T.reachedAt[k] || {}).num || '?'}` : togo(nm(k)))).join('')
+    + card('Box 4', !!got['Heart’s Desire'], null, got['Heart’s Desire'] ? 'opened by Heart&rsquo;s Desire' : 'Heart&rsquo;s Desire opens it') + box5;
   const items = DF_ITEMS.map(i => {
-    const on = i === 'Red Hearts' ? U.hearts > 0 : !!got[i];
-    const auto = i === 'Red Hearts';
-    return `<button type="button" class="df-item${on ? ' on' : ''}" ${edit && !auto ? `data-df-got="${esc(i)}"` : 'disabled'} aria-pressed="${on}">
-        <span class="df-item-ic">${on ? DF_ICON[i] || '&#10003;' : '&#9711;'}</span><b>${esc(i)}${auto && U.hearts ? ` &times;${U.hearts}` : ''}</b>
-        <small>${on ? (DF_SCORE[i] ? esc(DF_SCORE[i]) : 'unlocked') : auto ? 'from the track&rsquo;s heart circles' : 'tap when it&rsquo;s unlocked'}</small></button>`;
+    const a = dfAuto(i, T);
+    const on = a ? a.on : !!got[i];
+    const sub = on ? [DF_SCORE[i] ? esc(DF_SCORE[i]) : 'unlocked', i === 'Heart’s Desire' ? 'Box 4 open' : '', a ? a.why : ''].filter(Boolean).join(' &middot; ')
+      : a ? a.why : i === 'Heart’s Desire' ? 'opens Box 4: tap when it&rsquo;s unlocked' : 'tap when it&rsquo;s unlocked';
+    return `<button type="button" class="df-item${on ? ' on' : ''}" ${edit && !a ? `data-df-got="${esc(i)}"` : 'disabled'} aria-pressed="${on}">
+        <span class="df-item-ic">${on ? DF_ICON[i] || '&#10003;' : '&#9711;'}</span><b>${esc(i)}${i === 'Red Hearts' && U.hearts ? ` &times;${U.hearts}` : ''}</b>
+        <small>${sub}</small></button>`;
   }).join('');
   const unlocked = `<div class="df-sec"><div class="df-sec-h">&#128275;&nbsp;Unlocked <span>${U.cards.length + U.boxes.length + U.items.length} so far</span></div>
       <div class="df-sub">The boxes</div><div class="df-cards two">${boxes}</div>
