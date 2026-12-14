@@ -4500,8 +4500,15 @@
   .wr-slide.active::before{animation:wr-drift 9s ease-in-out infinite alternate;opacity:1}
   @keyframes wr-drift{0%{transform:translate(-6%,-4%) scale(1)}100%{transform:translate(12%,30%) scale(1.25)}}
   .wr-slide-inner{position:relative;width:100%;max-width:420px;text-align:center;color:#fff;
-    transform:translateY(18px) scale(0.98);opacity:0;transition:transform 0.5s cubic-bezier(.2,.8,.2,1) 0.06s, opacity 0.5s 0.06s}
-  .wr-slide.active .wr-slide-inner{transform:translateY(0) scale(1);opacity:1}
+    transform:translateX(36px) scale(0.97);opacity:0;transition:transform 0.55s cubic-bezier(.2,.8,.2,1) 0.05s, opacity 0.45s 0.05s}
+  .wr-slide.past .wr-slide-inner{transform:translateX(-36px) scale(0.97)}
+  .wr-slide.active .wr-slide-inner{transform:translateX(0) scale(1);opacity:1}
+  /* covers flip in, then float; headlines come into focus */
+  .wr-slide.active .wr-cover{animation:wr-cover-in 0.85s cubic-bezier(.2,1.25,.35,1) 0.1s both,wr-float 4.5s ease-in-out 1s infinite alternate}
+  @keyframes wr-cover-in{0%{opacity:0;transform:perspective(600px) rotateY(-40deg) scale(0.7)}100%{opacity:1;transform:perspective(600px) rotateY(0) scale(1)}}
+  @keyframes wr-float{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(-6px) rotate(-1.2deg)}}
+  .wr-slide.active .wr-big{animation:wr-focus 0.6s ease-out 0.12s both}
+  @keyframes wr-focus{0%{opacity:0;filter:blur(8px);transform:scale(1.06)}100%{opacity:1;filter:blur(0);transform:scale(1)}}
   /* big number pop + staggered row/chip entrances */
   .wr-slide.active .wr-num{animation:wr-pop 0.7s cubic-bezier(.2,1.3,.4,1) both}
   @keyframes wr-pop{0%{transform:scale(0.3);opacity:0}60%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
@@ -4569,6 +4576,49 @@
   .wr-qlbl{font-size:0.7rem;letter-spacing:0.06em;opacity:0.8;text-transform:uppercase}
   .wr-finale-stats{display:flex;flex-wrap:wrap;justify-content:center;gap:0.5rem;margin-top:1.3rem}
   .wr-finale-stats span{background:rgba(0,0,0,0.22);border-radius:999px;padding:0.3rem 0.8rem;font-size:0.8rem;font-weight:600}
+  /* movie poster */
+  .wr-poster{position:relative;overflow:hidden;width:min(285px,74vw);aspect-ratio:2/3;margin:0 auto;border-radius:6px;background:#111;
+    display:flex;flex-direction:column;justify-content:space-between;padding:0.8rem 0.75rem 0.7rem;text-align:center;
+    box-shadow:0 18px 40px rgba(0,0,0,0.55),0 0 0 1px rgba(255,255,255,0.08)}
+  .wr-poster-art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(1.15) contrast(1.05) brightness(0.62)}
+  .wr-poster::before{content:'';position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgba(0,0,0,0.72) 0%,rgba(0,0,0,0.08) 24%,rgba(0,0,0,0.12) 48%,rgba(0,0,0,0.82) 70%,rgba(0,0,0,0.95) 100%)}
+  .wr-poster>*:not(.wr-poster-art){position:relative;z-index:2}
+  .wr-poster-top{font-size:0.62rem;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;opacity:0.92}
+  .wr-poster-top i{font-style:normal;opacity:0.6;margin:0 0.35em}
+  .wr-poster-mid{margin-top:auto}
+  .wr-poster-title{font-family:Georgia,'Times New Roman',serif;font-weight:700;line-height:1.02;letter-spacing:0.02em;text-transform:uppercase;
+    color:#fff6dc;font-size:2.05rem;text-shadow:0 2px 14px rgba(0,0,0,0.8),0 0 2px rgba(0,0,0,0.6)}
+  .wr-poster-title.long{font-size:1.3rem}
+  .wr-poster-year{font-size:0.7rem;letter-spacing:0.3em;margin-top:0.35rem;color:#ffd86b;font-weight:700}
+  .wr-poster-tag{font-size:0.72rem;font-style:italic;margin:0.55rem 0 0.5rem;opacity:0.9;line-height:1.35}
+  .wr-poster-bill{font-size:0.5rem;line-height:1.45;letter-spacing:0.1em;text-transform:uppercase;opacity:0.6;font-weight:600}
+  .wr-poster-shine{position:absolute!important;z-index:3!important;top:-20%;bottom:-20%;left:-60%;width:40%;pointer-events:none;
+    background:linear-gradient(100deg,transparent,rgba(255,255,255,0.28),transparent);transform:skewX(-12deg);opacity:0}
+  .wr-slide.active .wr-poster{animation:wr-poster-in 1s cubic-bezier(.2,1.15,.3,1) 0.1s both}
+  @keyframes wr-poster-in{0%{opacity:0;transform:perspective(800px) rotateX(28deg) translateY(40px) scale(0.82)}100%{opacity:1;transform:perspective(800px) rotateX(0) translateY(0) scale(1)}}
+  .wr-slide.active .wr-poster-shine{animation:wr-poster-shine 1.3s ease-in-out 1s both}
+  @keyframes wr-poster-shine{0%{left:-60%;opacity:1}85%{opacity:1}100%{left:130%;opacity:0}}
+  .wr-slide.active .wr-poster-title{animation:wr-title-in 1.2s cubic-bezier(.2,.8,.2,1) 0.55s both}
+  @keyframes wr-title-in{0%{opacity:0;letter-spacing:0.35em;filter:blur(6px)}100%{opacity:1;letter-spacing:0.02em;filter:blur(0)}}
+  .wr-slide.active .wr-poster-top,.wr-slide.active .wr-poster-tag,.wr-slide.active .wr-poster-bill,.wr-slide.active .wr-poster-year{animation:wr-rise 0.6s ease-out both}
+  .wr-slide.active .wr-poster-top{animation-delay:0.4s}
+  .wr-slide.active .wr-poster-year{animation-delay:1s}
+  .wr-slide.active .wr-poster-tag{animation-delay:1.2s}
+  .wr-slide.active .wr-poster-bill{animation-delay:1.35s}
+  /* a present from the shelf: light rays behind the cover */
+  .wr-gift{position:relative}
+  .wr-rays{position:absolute;left:50%;top:50%;width:330px;height:330px;margin:-165px 0 0 -165px;border-radius:50%;pointer-events:none;opacity:0;
+    background:repeating-conic-gradient(rgba(255,240,180,0.28) 0 9deg,transparent 9deg 24deg);
+    -webkit-mask:radial-gradient(circle,#000 18%,transparent 68%);mask:radial-gradient(circle,#000 18%,transparent 68%)}
+  .wr-gift .wr-cover{position:relative}
+  .wr-slide.active .wr-rays{animation:wr-rays-in 0.9s ease-out 0.35s both,wr-spin 22s linear infinite}
+  @keyframes wr-rays-in{from{opacity:0}to{opacity:1}}
+  @keyframes wr-spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion: reduce){
+    .wr-slide-inner,.wr-slide.past .wr-slide-inner{transition:opacity 0.3s;transform:none}
+    .wr-slide.active .wr-cover,.wr-slide.active .wr-big,.wr-slide.active .wr-poster,.wr-slide.active .wr-poster *,.wr-slide.active .wr-rays,.wr-slide.active::before,.wr-slide.active .wr-num{animation:none}
+    .wr-slide.active .wr-rays{opacity:1}
+  }
   .wr-download{margin-top:1.6rem;padding:0.7rem 1.3rem;border-radius:999px;border:none;cursor:pointer;
     background:#fff;color:#3a1c71;font-family:inherit;font-weight:800;font-size:0.92rem;position:relative;z-index:11}
   .wr-download:hover{transform:scale(1.04)}

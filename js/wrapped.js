@@ -34,6 +34,194 @@ function _wrExpansionName(exId, baseId) {
   return (g && g.name) || null;
 }
 
+// Movie night: a real film for each most-played game ([title, year, why,
+// 'series' for a show]). Games without one get a film by theme (WR_MOVIE_THEMES).
+const WR_MOVIES = {
+  413246: ['Speed', 1994, 'A bomb, a timer, and nobody allowed to panic.'],                        // Bomb Busters
+  440540: ['Arrival', 2016, 'Talking without words, and time that doesn’t run in a straight line.'], // Take Time
+  240980: ['The Thing', 1982, 'Anyone at the table could be the monster. Trust no one.'],          // Blood on the Clocktower
+  346703: ['Asterix & Obelix: Mission Cleopatra', 2002, 'A wonder to build, a deadline, and a rival architect.'],
+  429293: ['The Lord of the Rings: The Fellowship of the Ring', 2001, 'Well, obviously. The extended edition, of course.'],
+  421006: ['The Lord of the Rings: The Return of the King', 2003, 'One ring, two sides, and Middle-earth in the balance.'],
+  284083: ['Apollo 13', 1995, 'A crew, a mission, and almost no talking allowed.'],                   // The Crew
+  446497: ['Uncut Gems', 2019, 'One more bet. There’s always one more bet.'],                    // Hot Streak
+  268504: ['Jumanji: Welcome to the Jungle', 2017, 'Heroes with stats, skills and a few lives each, climbing level by level.'],
+  463441: ['Die Hard with a Vengeance', 1995, 'With a vengeance? There’s only one movie for that.'],
+  420087: ['Casino Royale', 2006, 'Knowing when to stop is the whole game.'],                         // Flip 7
+  128882: ['Monty Python and the Holy Grail', 1975, 'Arthur’s knights, a quest, and a lot of arguing about who to trust.'],
+  454103: ['The Super Mario Bros. Movie', 2023, 'A race where everyone cheats with magic.'],          // Magical Athlete
+  98778:  ['Memento', 2000, 'You can’t see your own cards, so you live by the notes others leave you.'], // Hanabi
+  361545: ['Star Wars', 1977, 'A galaxy to rule, one pencil mark at a time.'],                       // Twilight Inscription
+  15512:  ['Raiders of the Lost Ark', 1981, 'Grab the treasure and run before the temple caves in.'], // Incan Gold
+  373106: ['Sully', 2016, 'Two pilots, one runway, and no time to argue.'],                           // Sky Team
+  225694: ['Tinker Tailor Soldier Spy', 2011, 'Codes, cover stories, and the other team listening in.'], // Decrypto
+  356123: ['The Imitation Game', 2014, 'A machine, a code, and the logic to crack it.'],              // Turing Machine
+  411567: ['Ocean’s Eleven', 2001, 'A crew, a poker face, and a plan that only works together.'], // The Gang
+  253344: ['Hellboy', 2004, 'Punching elder gods. Sanity optional.'],                                 // Cthulhu: Death May Die
+  303553: ['Coco', 2017, 'A family of skulls, arranged just so.'],                                  // Skulls of Sedlec
+  0:      ['The Secret Life of Walter Mitty', 2013, 'Greenland, Iceland, the Himalayas: geography really is cool.'],
+  929:    ['Trading Places', 1983, 'Royalty today, peasant tomorrow.'],                             // The Great Dalmuti
+  30334:  ['Indiana Jones and the Last Crusade', 1989, 'Trials, traps and keys, against the clock.'], // Fort Boyard
+  42:     ['Troy', 2004, 'Ancient kingdoms, built up just to clash.'],                               // Tigris & Euphrates
+  70:     ['Inception', 2010, 'A whole city, built from nothing, block by block.'],                  // Big City
+  209778: ['A Quiet Place', 2018, 'No talking. Every sound is a mistake.'],                          // Magic Maze
+  348220: ['Armageddon', 1998, 'Drillers sent into space to dig. Rock and stone!'],                  // Deep Rock Galactic
+  424981: ['Eternals', 2021, 'Heroes who have lived forever, and still can’t talk to each other.'], // Eternal Decks
+  366013: ['Ford v Ferrari', 2019, '1960s racing, with the engine running hot.'],                    // Heat
+  254683: ['Ice Age: Dawn of the Dinosaurs', 2009, 'Small birds, big dinosaurs, total chaos.'],     // Dodos Riding Dinos
+  1219:   ['Labyrinth', 1986, 'Shift the maze, find the treasure. Bowie optional.'],
+  97842:  ['Brewster’s Millions', 1985, 'Spend it all to win it all.'],                          // Last Will
+  196202: ['Pirates of the Caribbean: The Curse of the Black Pearl', 2003, 'Rum, bones, and a cursed crew.'],
+  276182: ['Pirates of the Caribbean: Dead Man’s Chest', 2006, 'A pirate crew, a ship to upgrade, and treasure to fight over.'], // Dead Reckoning
+  358504: ['House on Haunted Hill', 1959, 'A haunted house, a group of guests, and one of them has other plans.'], // Betrayal
+  251661: ['Princess Mononoke', 1997, 'A deep forest, and beasts as big as legends.'],              // Oathsworn
+  21954:  ['300', 2006, 'Athens, Sparta, and a lot of shouting about it.'],                         // Perikles
+  55600:  ['Master and Commander: The Far Side of the World', 2003, 'Ships to build, crew and send out to sea.'], // Shipyard
+  184267: ['The Martian', 2015, 'Building a life on Mars, one resource at a time.'],                // On Mars
+  393672: ['Honey, I Shrunk the Kids', 1989, 'All of Gloomhaven, shrunk to pocket size.'],         // Buttons & Bugs
+  266507: ['Ghostbusters', 1984, 'Adventuring as a business. Who you gonna call?'],                // Clank! Legacy
+  160069: ['Murder on the Orient Express', 2017, 'Train routes, and someone always blocks yours.'], // Ticket to Ride
+  300322: ['Babe', 1995, 'Farm life, sheep included.'],                                             // Hallertau
+  338960: ['Edge of Tomorrow', 2014, 'Die, learn, try again. The spire is always waiting.'],       // Slay the Spire
+  210232: ['Army of Darkness', 1992, 'Grimy, gross and hilarious.'],                                // Dungeon Degenerates
+  224517: ['Peaky Blinders', 2013, 'Birmingham, canals, coal and beer. By order of the board.', 'series'], // Brass: Birmingham
+  266830: ['The Big Short', 2015, 'Bailing out companies with money that doesn’t exist.'],     // QE
+  291457: ['Seven Samurai', 1954, 'Hired blades, a city in trouble, and the job comes first.'],     // Jaws of the Lion
+  174430: ['Conan the Barbarian', 1982, 'Mercenaries, monsters, and gold at the end of it.'],      // Gloomhaven
+  295770: ['The Revenant', 2015, 'Frozen, hungry, and somehow still going.'],                       // Frosthaven
+  230802: ['The Grand Budapest Hotel', 2014, 'Pretty patterns, everything perfectly in place.'],    // Azul
+  339789: ['Interstellar', 2014, 'Earth is done for. Time to build a new home.'],                   // Welcome to the Moon
+  252526: ['Titanic', 1997, 'Everyone drawing at once. Nobody poses like Rose.'],                   // Pictomania
+  241491: ['Clue', 1985, 'Someone made a mess, and nobody is owning up.'],                          // Who Did It?
+  256916: ['Gladiator', 2000, 'All roads lead to Rome, and to your warehouses.'],                   // Concordia Venus
+  271320: ['A Knight’s Tale', 2001, 'Medieval France, and the dice decide everything.'],          // Castles of Burgundy
+  391795: ['The Goonies', 1985, 'A grotto, a treasure, and traps all the way down.'],              // Kinfire Delve: Vainglory's Grotto
+  406174: ['Frankenstein', 1931, 'A mad villain’s lab, and you walking right into it.'],         // Kinfire Delve: Callous' Lab
+  411894: ['12 Angry Men', 1957, 'A council, a crisis, and everyone with an agenda.'],              // Kinfire Council
+  358737: ['How to Train Your Dragon', 2010, 'Giant beasts you heal instead of slay.'],             // Leviathan Wilds
+  307305: ['Scott Pilgrim vs. the World', 2010, 'Dodging bullet patterns, with style.'],            // Bullet
+  285774: ['Avengers: Endgame', 2019, 'Heroes teaming up against impossible villains.'],           // Marvel Champions
+  162886: ['Avatar', 2009, 'The island and its spirits against the invaders.'],                     // Spirit Island
+  178900: ['Mission: Impossible', 1996, 'Secret agents, one-word clues, and one wrong guess.'],    // Codenames
+  465849: ['Dungeons & Dragons: Honor Among Thieves', 2023, 'A party of misfits and a story that keeps going.'], // Codenames: CR
+  365717: ['The Hobbit: The Desolation of Smaug', 2013, 'Sneak in, grab the loot, don’t wake the dragon.'], // Clank!: Catacombs
+  342942: ['We Bought a Zoo', 2011, 'Animals, enclosures, and a zoo to keep afloat.'],             // Ark Nova
+  161936: ['Contagion', 2011, 'A world in trouble, and a team racing the clock.'],                 // Pandemic Legacy
+  266964: ['Mortal Kombat', 1995, 'Heroes, big moves, and dice deciding the fight.'],               // Dice Throne
+  403495: ['Mortal Kombat', 1995, 'Heroes, big moves, and dice deciding the fight.'],               // Dice Throne Missions
+  284653: ['The Bourne Identity', 2002, 'Agents with powers, and one of them hiding in the city.'], // Mind MGMT
+  300531: ['The Croods', 2013, 'Stone-age survival, with the whole tribe.'],                        // Paleo
+  191189: ['Pacific Rim', 2013, 'The last city, holding off monsters from the breach.'],           // Aeon's End
+  241451: ['Pacific Rim', 2013, 'The last city, holding off monsters from the breach.'],           // Aeon's End: Legacy
+  312484: ['The Mummy', 1999, 'Ancient ruins, lost treasure, and a curse or two.'],                 // Lost Ruins of Arnak
+  316554: ['Dune: Part Two', 2024, 'Spice, spies and the fight for Arrakis.'],                     // Dune: Imperium
+  341169: ['City Slickers', 1991, 'A cattle drive across the West.'],                               // Great Western Trail
+  456440: ['Paddington 2', 2017, 'Cozy, kind, and impossible not to smile at.'],                   // Cozy Stickerville
+  365670: ['WALL·E', 2008, 'A little robot, solving things on its own.'],                       // Rove
+  43570:  ['Cast Away', 2000, 'Stranded on an island, getting stronger every turn.'],              // Friday
+  370591: ['My Neighbor Totoro', 1988, 'A gentle landscape, one tile at a time.'],                  // Dorfromantik
+  434654: ['Toy Story', 1995, 'Toys at war on the table.']                                          // Toy Battle
+};
+const WR_MOVIE_THEMES = [
+  [/Deduction|Bluffing|Hidden Roles|Traitor/, ['Knives Out', 2019, 'Everyone has a story, and somebody is lying.']],
+  [/Horror|Cthulhu/, ['Army of Darkness', 1992, 'Monsters, mayhem, and one-liners.']],
+  [/Space|Science Fiction/, ['Interstellar', 2014, 'Far from home, with the clock ticking.']],
+  [/Pirate|Nautical/, ['Pirates of the Caribbean: The Curse of the Black Pearl', 2003, 'Ships, treasure and questionable loyalty.']],
+  [/Racing/, ['Ford v Ferrari', 2019, 'Flat out, all the way to the line.']],
+  [/Trains/, ['Murder on the Orient Express', 2017, 'Train routes, and someone always blocks yours.']],
+  [/Party/, ['Game Night', 2018, 'A game night that goes completely off the rails.']],
+  [/Co-op|Cooperative/, ['Apollo 13', 1995, 'Failing together is not an option.']],
+  [/Fantasy|Adventure/, ['The Princess Bride', 1987, 'Swords, giants and true love. Inconceivable.']],
+  [/Euro|Economic|Engine Building|Worker Placement/, ['Moneyball', 2011, 'Numbers, efficiency, and squeezing out every last point.']],
+  [/Abstract|Puzzle/, ['The Grand Budapest Hotel', 2014, 'Pretty patterns, everything perfectly in place.']]
+];
+const WR_MOVIE_DEFAULT = ['Jumanji', 1995, 'A board game that takes over your whole life. Sounds familiar.'];
+function _wrMovieOf(t, themed) {
+  const pack = (m) => ({ title: m[0], year: m[1], hook: m[2], series: m[3] === 'series', bggId: t.bggId, game: t.game, count: t.count });
+  if (WR_MOVIES[t.bggId]) return pack(WR_MOVIES[t.bggId]);
+  if (!themed) return null;
+  const g = t.game || {};
+  const tags = [].concat(g.categories || [], g.mechanics || []).join('|');
+  for (const [re, m] of WR_MOVIE_THEMES) if (re.test(tags)) return pack(m);
+  return pack(WR_MOVIE_DEFAULT);
+}
+// How many people played a game in a year (cached): the double feature leans
+// to games that are more theirs than everyone's.
+const _wrTableCount = {};
+function _wrPeopleWho(bggId, year) {
+  const k = year + ':' + bggId;
+  if (_wrTableCount[k] === undefined) {
+    const who = new Set();
+    for (const p of PLAY_HISTORY[bggId] || []) if (p && p.date && p.date.slice(0, 4) === year && Array.isArray(p.sc)) p.sc.forEach(x => x && x.n && who.add(x.n));
+    _wrTableCount[k] = who.size;
+  }
+  return _wrTableCount[k];
+}
+// The main feature from the most-played game; a double feature from the
+// favourite that's most their own (plays against how many people played it).
+function _wrMovies(topGames, year) {
+  if (!topGames.length) return null;
+  const main = _wrMovieOf(topGames[0], true);
+  let second = null, best = 0;
+  for (const t of topGames.slice(1, 8)) {
+    const m = _wrMovieOf(t, false);
+    if (!m || m.title === main.title || t.count < 2) continue;
+    const sc = t.count / Math.sqrt(Math.max(1, _wrPeopleWho(t.bggId, year)));
+    if (sc > best) { best = sc; second = m; }
+  }
+  return { main, second };
+}
+
+// Coming next year: a base game on Στιβ's shelf this player has never played,
+// closest to the mechanics, categories and weight of what they did play, at
+// their usual table size.
+function _wrShelfPick(playerName, plays, mech, cat, avgWeight, topGames) {
+  if (typeof GAMES === 'undefined' || plays.length < 5) return null;
+  const ever = new Set();
+  for (const bid in PLAY_HISTORY) {
+    for (const p of PLAY_HISTORY[bid]) if (p && Array.isArray(p.sc) && p.sc.some(s => s && s.n === playerName)) { ever.add(Number(bid)); break; }
+  }
+  const sizes = plays.map(p => p.sc.length).sort((a, b) => a - b);
+  const size = sizes[Math.floor(sizes.length / 2)] || 2;
+  const n = plays.length;
+  // a game of a family they already play isn't news (The Crew → The Crew: Mission Deep Sea)
+  const fam = (nm) => String(nm || '').split(/:| \(|\s[-\u2013]\s/)[0].trim().toLowerCase();
+  const families = new Set();
+  ever.forEach(id => { const g = findGameByBggId(id); if (g && g.name) families.add(fam(g.name)); });
+  const ranked = [];
+  for (const g of GAMES) {
+    if (!g || !g.bggId || ever.has(Number(g.bggId)) || (typeof isExpansion === 'function' && isExpansion(g))) continue;
+    if (families.has(fam(g.name))) continue;
+    const ms = g.mechanics || [], cs = g.categories || [];
+    if (!ms.length) continue;
+    const r = String(g.players || '').match(/\d+/g);
+    if (r && (size < Number(r[0]) || size > Number(r[r.length - 1]))) continue;
+    let sc = ms.reduce((a, m) => a + (mech[m] || 0) / n, 0) / Math.sqrt(ms.length);
+    if (cs.length) sc += 0.5 * cs.reduce((a, c) => a + (cat[c] || 0) / n, 0) / Math.sqrt(cs.length);
+    if (avgWeight && g.complexity) sc -= 0.35 * Math.abs(g.complexity - avgWeight);
+    if (g.bggRating) sc += 0.08 * (g.bggRating - 7);
+    ranked.push({ g, sc });
+  }
+  ranked.sort((a, b) => b.sc - a.sc);
+  if (!ranked.length || ranked[0].sc <= 0.05) return null;
+  // one of the close top three, the same one every time for this player, so
+  // a whole group doesn't get the same box
+  const close = ranked.slice(0, 3).filter(r => r.sc >= ranked[0].sc * 0.85);
+  let h = 0;
+  for (const ch of playerName) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const best = close[h % close.length];
+  const pm = best.g.mechanics || [];
+  const skip = /^(Cooperative Game|Solo \/ Solitaire Game)$/;
+  let like = null;
+  for (const t of topGames.slice(0, 8)) {
+    const shared = ((t.game && t.game.mechanics) || []).filter(m => pm.includes(m) && !skip.test(m));
+    if (shared.length && (!like || shared.length > like.shared.length)) like = { t, shared };
+  }
+  const via = like ? like.shared.slice().sort((a, b) => (mech[b] || 0) - (mech[a] || 0))[0] : null;
+  const g = best.g;
+  return { bggId: g.bggId, game: g, like: like ? like.t : null, via, coop: typeof isCoop === 'function' && isCoop(best.g) };
+}
+
 function computeWrapped(playerName, year) {
   year = String(year || _wrappedYear());
   const isOwner = _origCanon(playerName) === WRAPPED_OWNER || playerName === WRAPPED_OWNER;
@@ -305,8 +493,11 @@ function computeWrapped(playerName, year) {
     return { title: 'The All-Rounder', sub: 'A little of everything, mastered.' };
   })();
 
+  const movie = _wrMovies(topGames, year);
+  const shelfPick = _wrShelfPick(playerName, plays, mech, cat, avgWeight, topGames);
+
   return {
-    playerName, year, isOwner, totalPlays, wins, winRate, minutes,
+    playerName, year, isOwner, totalPlays, wins, winRate, minutes, movie, shelfPick,
     hours: Math.round(minutes / 60), distinct: topGames.length,
     topGames, companions, rivals, newToMe, newCount: newToMe.length,
     avgWeight, heaviest, lightest, topMech, topCat,
@@ -791,6 +982,44 @@ function openWrappedModal(playerName, isOwnProfile) {
       <div class="wr-lead">Some partnerships are just meant to be.</div>`);
   }
 
+  // The year as a movie poster: a real film for the most-played game, the
+  // crew billed on top, and a double feature from the next favourite
+  if (d.movie && d.totalPlays >= 3) {
+    const mv = d.movie.main, sec = d.movie.second;
+    const stars = [d.playerName].concat(d.companions.slice(0, 2).map(c => c.name)).map(_escapeHtml).join('<i>&middot;</i>');
+    const gname = _escapeHtml((mv.game && mv.game.name) || 'your favourite');
+    const secName = sec ? _escapeHtml((sec.game && sec.game.name) || 'your runner-up') : '';
+    slide(G.night, `
+      <div class="wr-kicker">IF YOUR YEAR WERE A MOVIE</div>
+      <div class="wr-poster">
+        <img class="wr-poster-art" src="${cover(mv.bggId)}" onerror="__imgFallback(this, ${mv.bggId})" alt="">
+        <div class="wr-poster-top">${stars}</div>
+        <div class="wr-poster-mid">
+          <div class="wr-poster-title${mv.title.length > 28 ? ' long' : ''}">${_escapeHtml(mv.title)}</div>
+          <div class="wr-poster-year">${mv.series ? 'the series &middot; ' : ''}${mv.year}</div>
+        </div>
+        <div class="wr-poster-tag">&ldquo;${_escapeHtml(mv.hook)}&rdquo;</div>
+        <div class="wr-poster-bill">A ${_escapeHtml(d.year)} tabletop production &middot; based on ${mv.count} play${mv.count === 1 ? '' : 's'} of ${gname}${d.hours >= 1 ? ` &middot; runtime ${d.hours} hour${d.hours === 1 ? '' : 's'}` : ''}</div>
+        <div class="wr-poster-shine"></div>
+      </div>
+      <div class="wr-lead">Your next movie night, picked by your most-played game.${sec ? ` Double feature: <b>${_escapeHtml(sec.title)}</b> (${sec.series ? 'the series, ' : ''}${sec.year}), for all that ${secName}.` : ''}</div>`);
+  }
+
+  // Coming next year: a game on the shelf they've never played
+  if (d.shelfPick) {
+    const sp = d.shelfPick;
+    const like = sp.like ? _escapeHtml((sp.like.game && sp.like.game.name) || '') : '';
+    const why = like
+      ? `If you liked <b>${like}</b>, it shares its ${_escapeHtml(String(sp.via || 'feel').toLowerCase())}${sp.coop ? ', and it&rsquo;s co-op' : ''}.`
+      : sp.coop ? 'It&rsquo;s co-op, right up your street.' : '';
+    slide(G.forest, `
+      <div class="wr-kicker">COMING IN ${Number(d.year) + 1}</div>
+      <div class="wr-cover-wrap wr-gift"><span class="wr-rays"></span><img class="wr-cover" src="${cover(sp.bggId)}" onerror="__imgFallback(this, ${sp.bggId})"></div>
+      <div class="wr-big" style="font-size:1.5rem">${_escapeHtml(sp.game.name)}</div>
+      <div class="wr-label">${d.isOwner ? 'on your shelf, and never played' : `on ${_escapeHtml(WRAPPED_OWNER)}&rsquo;s shelf, and you&rsquo;ve never played it`}</div>
+      <div class="wr-lead">${why} ${d.isOwner ? 'It has waited long enough.' : 'Ask for it next game night.'}</div>`);
+  }
+
   // Finale + archetype + download
   slide(G.purple, `
     <div class="wr-kicker">YOUR ${_escapeHtml(d.year)} PERSONA</div>
@@ -824,7 +1053,7 @@ function openWrappedModal(playerName, isOwnProfile) {
   const isFinale = (i) => i === slides.length - 1;
   const show = (n) => {
     idx = Math.max(0, Math.min(slides.length - 1, n));
-    slideEls.forEach((el, i) => el.classList.toggle('active', i === idx));
+    slideEls.forEach((el, i) => { el.classList.toggle('active', i === idx); el.classList.toggle('past', i < idx); });
     barEls.forEach((el, i) => el.classList.toggle('seen', i <= idx));
     const cur = slideEls[idx];
     cur.querySelectorAll('.wr-count').forEach(_wrCountUp);
@@ -847,6 +1076,17 @@ function openWrappedModal(playerName, isOwnProfile) {
   const prev = () => show(idx - 1);
 
   overlay.querySelector('#wr-next').addEventListener('click', next);
+  // swipe: left/right between slides, down to close
+  const stage = overlay.querySelector('.wr-modal');
+  let tx = null, ty = 0;
+  stage.addEventListener('touchstart', (e) => { const t = e.touches[0]; tx = t.clientX; ty = t.clientY; }, { passive: true });
+  stage.addEventListener('touchend', (e) => {
+    if (tx === null) return;
+    const t = e.changedTouches[0], dx = t.clientX - tx, dy = t.clientY - ty;
+    tx = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) { e.preventDefault(); dx < 0 ? next() : prev(); }
+    else if (dy > 90 && dy > Math.abs(dx) * 1.5) { e.preventDefault(); close(); }
+  });
   overlay.querySelector('#wr-prev').addEventListener('click', prev);
   overlay.querySelector('#wr-close').addEventListener('click', (e) => { e.stopPropagation(); close(); });
 
@@ -965,6 +1205,13 @@ async function _downloadWrapped(d) {
 
     ctx.fillStyle = '#ffd86b'; ctx.font = '800 76px sans-serif'; ctx.fillText(d.arch.title, W / 2, 1640);
     ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = '400 38px sans-serif'; ctx.fillText(d.arch.sub, W / 2, 1700);
+    if (d.movie && d.movie.main) {
+      const mv = d.movie.main;
+      let line = `Movie of the year: ${mv.title} (${mv.year})`;
+      ctx.font = '600 34px sans-serif';
+      while (ctx.measureText(line).width > W - 120 && line.length > 20) line = line.slice(0, -5) + '\u2026';
+      ctx.fillStyle = 'rgba(255,255,255,0.78)'; ctx.fillText(line, W / 2, 1772);
+    }
     ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.font = '600 34px sans-serif'; ctx.fillText('Board Game Library', W / 2, 1850);
 
     cv.toBlob((blob) => {
