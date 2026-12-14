@@ -157,19 +157,152 @@ function _wrPeopleWho(bggId, year) {
   }
   return _wrTableCount[k];
 }
-// The main feature from the most-played game; a double feature from the
-// favourite that's most their own (plays against how many people played it).
-function _wrMovies(topGames, year) {
-  if (!topGames.length) return null;
-  const main = _wrMovieOf(topGames[0], true);
-  let second = null, best = 0;
-  for (const t of topGames.slice(1, 8)) {
-    const m = _wrMovieOf(t, false);
-    if (!m || m.title === main.title || t.count < 2) continue;
-    const sc = t.count / Math.sqrt(Math.max(1, _wrPeopleWho(t.bggId, year)));
-    if (sc > best) { best = sc; second = m; }
+// Films for reasons other than a game: a number from the year that is a film
+// title, the day of the week they play, the person always across the table...
+const WR_FILM_NUMBERS = [
+  [7, 'The Magnificent Seven', 1960], [9, 'District 9', 2009], [10, '10 Things I Hate About You', 1999],
+  [11, 'Ocean’s Eleven', 2001], [12, '12 Angry Men', 1957], [13, 'Apollo 13', 1995], [21, '21', 2008],
+  [23, 'The Number 23', 2007], [28, '28 Days Later', 2002], [39, 'The 39 Steps', 1935], [42, '42', 2013],
+  [47, '47 Ronin', 2013], [50, '50 First Dates', 2004], [80, 'Around the World in 80 Days', 1956],
+  [101, '101 Dalmatians', 1961], [127, '127 Hours', 2010], [300, '300', 2006], [500, '(500) Days of Summer', 2009],
+  [1408, '1408', 2007], [1917, '1917', 2019], [2001, '2001: A Space Odyssey', 1968]
+];
+const WR_FILM_DAYS = [   // by getDay(): Sunday first
+  ['Any Given Sunday', 1999, 'Sundays were for battle.'],
+  ['Office Space', 1999, 'The cure for a case of the Mondays.'],
+  ['Paterson', 2016, 'A quiet film about the small rituals of a week. Tuesday’s was this one.'],
+  ['Big Wednesday', 1978, 'Your crew, and the week’s big wave right in the middle of it.'],
+  ['The Thursday Murder Club', 2025, 'A club that meets every Thursday to crack impossible things.'],
+  ['Friday Night Lights', 2004, 'Friday night, under the lights, everyone at the table.'],
+  ['Saturday Night Fever', 1977, 'Saturday nights belonged to the table.']
+];
+const WR_FILMS = {
+  groundhog:   ['Groundhog Day', 1993, 'The same game, again and again, until you get it just right.'],
+  solo:        ['Moon', 2009, 'Much of your year was you, alone, keeping the base running.'],
+  // a pair gets one of these by their two names, so both get the same film
+  duoCoop: [
+    ['Planes, Trains and Automobiles', 1987, 'Two travel companions who keep ending up at the same table, and getting through it together.'],
+    ['The Blues Brothers', 1980, 'Two partners on a mission, and nothing was going to stop you.'],
+    ['Midnight Run', 1988, 'An odd couple on the road, getting each other through it against the odds.'],
+    ['Withnail and I', 1987, 'Two friends, a long strange year, and stories you’ll be telling for ever.'],
+    ['Bill & Ted’s Excellent Adventure', 1989, 'Two friends, one excellent adventure after another.']],
+  duoLong: [
+    ['The Intouchables', 2011, 'An unlikely, inseparable pair, all year long.'],
+    ['Stand by Me', 1986, 'The kind of friendship you only get a few of.']],
+  duoPvp: [
+    ['Sleuth', 1972, 'Two players, one table, and a year-long battle of wits.'],
+    ['The Odd Couple', 1968, 'Two very different players who somehow can’t stop sitting down together.'],
+    ['Rush', 2013, 'Two rivals pushing each other harder, game after game.']],
+  rivalEven:   ['The Duellists', 1977, 'A feud that never ends, and neither of you backing down.'],
+  rivalBehind: ['Amadeus', 1984, 'Losing to the same rival, again and again. Salieri knows the feeling.'],
+  rivalAhead:  ['The Prestige', 2006, 'Always one trick ahead of your rival.'],
+  late:        ['After Hours', 1985, 'Your games kept starting after 10 pm, and the nights got stranger.'],
+  streak:      ['The Hustler', 1961, 'A run of wins nobody could stop.'],
+  underdog:    ['Rocky', 1976, 'It was never about winning. You went the distance.'],
+  explorer:    ['The Secret Life of Walter Mitty', 2013, 'Always off to the next new box.'],
+  campaign:    ['Boyhood', 2014, 'Filmed a little at a time, over twelve years. Your campaign knows the feeling.'],
+  coopLost:    ['Alien', 1979, 'The games hunted your team down more often than not.'],
+  coopWon:     ['The Great Escape', 1963, 'A team plan that worked, again and again.'],
+  heavy:       ['Primer', 2004, 'The heaviest boxes on the shelf. You’d follow a film you need a diagram for.'],
+  light:       ['Ferris Bueller’s Day Off', 1986, 'Light, quick and fun. No homework required.']
+};
+const WR_DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+function _wrHash(str) { let h = 0; for (const ch of String(str)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; }
+
+// Movie night: every reason the year gives (a game they lived in, the person
+// always across the table, their weekday, late nights, a number that happens
+// to be a film title, their record...), weighted by how telling it is, with a
+// little per-person jitter so a group doesn't all get the same film. The
+// strongest is the feature; the best of another kind is the double feature.
+function _wrFilms(d, x) {
+  if (!d.topGames.length) return null;
+  const esc = _escapeHtml, N = d.totalPlays, C = [];
+  const gname = (t) => (t && t.game && t.game.name) || 'your favourite';
+  const add = (kind, w, m, frame, why, hook) => C.push({
+    kind, group: kind.replace(/\d+$/, ''), w: w + (_wrHash(d.playerName + kind) % 100) / 1000,
+    title: m[0], year: m[1], hook: hook || m[2], series: m[3] === 'series', frame, why
+  });
+  const pct = (a, b) => Math.round(a / b * 100);
+  const top = d.topGames[0], share = top.count / N;
+
+  // a game they lived in
+  if (share >= 0.45 && top.count >= 20) add('groundhog', 0.86, WR_FILMS.groundhog,
+    { img: top.bggId, cap: `<b>${pct(top.count, N)}%</b> of everything you played was ${esc(gname(top))}` }, `for all that ${esc(gname(top))}`);
+  d.topGames.slice(0, 3).forEach((t, i) => {
+    const m = WR_MOVIES[t.bggId];
+    if (!m || t.count < 2) return;
+    const own = t.count / Math.sqrt(Math.max(1, _wrPeopleWho(t.bggId, d.year)));
+    add('game' + i, (i === 0 ? 0.5 + 0.4 * share : 0.4) + Math.min(0.12, own / 80), m,
+      { img: t.bggId, cap: `<b>${t.count}</b> play${t.count === 1 ? '' : 's'} of ${esc(gname(t))}` }, `for all that ${esc(gname(t))}`);
+  });
+  // the person always across the table
+  const duo = d.companions[0];
+  if (duo && duo.count >= 15 && duo.count / N >= 0.35) {
+    const list = duo.count >= 60 ? WR_FILMS.duoLong : (x.compCoop[duo.name] || 0) >= (x.compPvp[duo.name] || 0) ? WR_FILMS.duoCoop : WR_FILMS.duoPvp;
+    const m = list[_wrHash([d.playerName, duo.name].sort().join('+')) % list.length];
+    add('duo', 0.5 + 0.3 * Math.min(1, duo.count / N), m,
+      { pair: [d.playerName, duo.name], cap: `You &amp; ${esc(duo.name)}: <b>${duo.count}</b> games together` }, `for you and ${esc(duo.name)}`);
   }
-  return { main, second };
+  // the rival
+  const rv = d.rivals.find(r => r.games >= 8);
+  if (rv) {
+    const diff = rv.myWins - rv.theirWins;
+    const m = Math.abs(diff) <= 2 ? WR_FILMS.rivalEven : diff < 0 ? WR_FILMS.rivalBehind : WR_FILMS.rivalAhead;
+    add('rival', 0.52 + Math.min(0.25, rv.games / 80), m,
+      { pair: [d.playerName, rv.name], vs: true, cap: `You vs ${esc(rv.name)}: <b>${rv.myWins}&ndash;${rv.theirWins}</b>` }, `for you vs ${esc(rv.name)}`);
+  }
+  // their day of the week
+  const dow = d.favDow ? WR_DOW.indexOf(d.favDow.name) : -1;
+  if (dow >= 0 && N >= 12 && d.favDow.count / N >= 0.38) add('day', 0.4 + 0.6 * d.favDow.count / N, WR_FILM_DAYS[dow],
+    { word: WR_DOW[dow], cap: `<b>${pct(d.favDow.count, N)}%</b> of your plays` }, `for your ${WR_DOW[dow]}s`);
+  // late nights
+  if (x.timed >= 10 && x.late / x.timed >= 0.55) add('late', 0.3 + 0.5 * x.late / x.timed, WR_FILMS.late,
+    { word: '22:00', cap: `<b>${pct(x.late, x.timed)}%</b> of your games started after 10 pm` }, 'for the late nights');
+  // a number from the year that is a film title
+  // (headline numbers count for more than the small print)
+  const nums = [[d.totalPlays, 'plays this year', 0.78], [d.hours, 'hours at the table', 0.78], [d.distinct, 'different games', 0.7],
+    [x.bestScore && x.bestScore.s, x.bestScore ? `points, your best score, in ${esc(gname(x.bestScore))}` : '', 0.72],
+    [d.wins, 'wins', 0.55], [x.days, 'days at the table', 0.5], [d.winStreak, 'wins in a row', 0.55], [d.newCount, 'games new to you', 0.5]];
+  for (const [n, label, w] of nums) {
+    const hit = n >= 7 && WR_FILM_NUMBERS.find(f => f[0] === n);
+    if (!hit) continue;
+    add('number', n >= 20 ? w : w - 0.15, [hit[1], hit[2], `${n} ${label.replace(/<[^>]+>/g, '')}. There was only one film for that.`],
+      { big: n, cap: label }, `for your ${n} ${label.split(',')[0]}`);
+    break;
+  }
+  // records
+  if (d.winStreak >= 8) add('streak', 0.5 + Math.min(0.15, (d.winStreak - 8) * 0.02), WR_FILMS.streak,
+    { big: d.winStreak, cap: 'wins in a row' }, `for that ${d.winStreak}-win streak`);
+  if (x.pvpDecided >= 15 && x.pvpWins / x.pvpDecided <= 0.3) add('underdog', 0.55, WR_FILMS.underdog,
+    { big: pct(x.pvpWins, x.pvpDecided) + '%', cap: `wins in ${x.pvpDecided} competitive games` }, 'for every loss you shrugged off');
+  if (d.coopDecided >= 15) {
+    const r = d.coopWins / d.coopDecided;
+    if (r <= 0.4) add('coopLost', 0.55, WR_FILMS.coopLost, { big: Math.round(r * 100) + '%', cap: `of ${d.coopDecided} co-op games won` }, 'for your team record');
+    else if (r >= 0.75) add('coopWon', 0.5, WR_FILMS.coopWon, { big: Math.round(r * 100) + '%', cap: `of ${d.coopDecided} co-op games won` }, 'for your team record');
+  }
+  if (N >= 10 && d.solo / N >= 0.5) add('solo', 0.8, WR_FILMS.solo, { big: pct(d.solo, N) + '%', cap: 'of your plays were solo' }, 'for the solo nights');
+  if (d.newCount >= 15 && d.newCount / Math.max(1, d.distinct) >= 0.6) add('explorer', 0.55, WR_FILMS.explorer,
+    { big: d.newCount, cap: `of your ${d.distinct} games were new to you` }, 'for all the new boxes');
+  const cp = d.campaignPush, co = d.campaignOpen;
+  if ((cp && cp.gained >= 5) || (co && co.count >= 8)) {
+    const c = (cp && cp.gained >= 5) ? cp : co;
+    add('campaign', 0.5, WR_FILMS.campaign, { img: c.bggId, cap: `a year of <b>${esc(gname(c))}</b>` }, `for ${esc(gname(c))}`);
+  }
+  if (d.avgWeight >= 3.2 && N >= 10) add('heavy', 0.6, WR_FILMS.heavy, { big: d.avgWeight.toFixed(2), cap: 'average weight of your games' }, 'for the heavy boxes');
+  else if (d.avgWeight && d.avgWeight < 1.8 && N >= 20) add('light', 0.45, WR_FILMS.light, { big: d.avgWeight.toFixed(2), cap: 'average weight of your games' }, 'for the light ones');
+  // the genre
+  if (d.topCat) {
+    const th = WR_MOVIE_THEMES.find(([re]) => re.test(d.topCat[0]));
+    if (th) add('genre', 0.3, th[1], { word: d.topCat[0], cap: `in <b>${pct(d.topCat[1], N)}%</b> of your plays` }, `for all the ${esc(d.topCat[0].toLowerCase())}`);
+  }
+  const fb = _wrMovieOf(top, true);
+  if (!C.length) add('game0', 0.1, [fb.title, fb.year, fb.hook, fb.series ? 'series' : ''],
+    { img: top.bggId, cap: `<b>${top.count}</b> play${top.count === 1 ? '' : 's'} of ${esc(gname(top))}` }, `for ${esc(gname(top))}`);
+
+  C.sort((a, b) => b.w - a.w);
+  const main = C[0];
+  const second = C.find(c => c.group !== main.group && c.title !== main.title) || C.find(c => c.title !== main.title) || null;
+  return { main, second, all: C.length };
 }
 
 // Coming next year: a base game on Στιβ's shelf this player has never played,
@@ -248,6 +381,10 @@ function computeWrapped(playerName, year) {
   let wSum = 0, wN = 0, heaviest = null, lightest = null;
   let oldest = null, newest = null;
   const rivalStats = {}; // opponent → {games, myWins, theirWins}
+  // for the movie night: co-op / competitive plays with each companion, late
+  // starts, competitive record, the best score
+  const compCoop = {}, compPvp = {};
+  let late = 0, timed = 0, pvpDecided = 0, pvpWins = 0, bestScore = null;
   const expCount = {}, expBase = {}; // expansion bggId → plays, → its base game's bggId
 
   for (const p of plays) {
@@ -296,6 +433,11 @@ function computeWrapped(playerName, year) {
     if (isCoop) { coop++; if (p.me.w) coopWins++; if (!noResult) coopDecided++; }
     const isPvP = !isSolo && !isCoop;
     if (isPvP) pvp++;
+    if (isPvP && !noResult) { pvpDecided++; if (p.me.w) pvpWins++; }
+    const hm = String(p.t || '').match(/ (\d\d):(\d\d):(\d\d)$/);
+    if (hm && !/ (10:00:00|12:34:05)$/.test(p.t)) { timed++; const h = Number(hm[1]); if (h >= 22 || h < 4) late++; }
+    const myS = Number(p.me.s);
+    if (p.me.s !== '' && p.me.s != null && Number.isFinite(myS) && myS > 0 && (!bestScore || myS > bestScore.s)) bestScore = { s: myS, bggId: p.bggId, game: g };
     for (const s of p.sc) {
       if (!s || !s.n || s.n === playerName || HIDDEN_PLAYERS.has(s.n)) continue;
       if (leftOut.has(_origCanon(s.n))) continue;
@@ -303,6 +445,8 @@ function computeWrapped(playerName, year) {
       if (!isOwner && isOwnerCo) continue; // exclude the owner from others' crew
       comp[s.n] = (comp[s.n] || 0) + 1;
       compMin[s.n] = (compMin[s.n] || 0) + mins;
+      if (isCoop) compCoop[s.n] = (compCoop[s.n] || 0) + 1;
+      if (isPvP) compPvp[s.n] = (compPvp[s.n] || 0) + 1;
       const sameTeam = p.me.tm && s.tm && String(s.tm) === String(p.me.tm);
       if (isPvP && !noResult && !isNoResultSeat(s) && !sameTeam) {
         const r = rivalStats[s.n] || (rivalStats[s.n] = { games: 0, myWins: 0, theirWins: 0 });
@@ -493,11 +637,10 @@ function computeWrapped(playerName, year) {
     return { title: 'The All-Rounder', sub: 'A little of everything, mastered.' };
   })();
 
-  const movie = _wrMovies(topGames, year);
   const shelfPick = _wrShelfPick(playerName, plays, mech, cat, avgWeight, topGames);
 
-  return {
-    playerName, year, isOwner, totalPlays, wins, winRate, minutes, movie, shelfPick,
+  const out = {
+    playerName, year, isOwner, totalPlays, wins, winRate, minutes, shelfPick,
     hours: Math.round(minutes / 60), distinct: topGames.length,
     topGames, companions, rivals, newToMe, newCount: newToMe.length,
     avgWeight, heaviest, lightest, topMech, topCat,
@@ -513,6 +656,8 @@ function computeWrapped(playerName, year) {
     lastYearPlays, lastYearHours: Math.round(lastYearMin / 60), rank, topDesigner, mechCount, oldest, newest,
     topByTime, milestones, topExpansion, campaignPush, campaignFinished, campaignOpen
   };
+  out.movie = _wrFilms(out, { compCoop, compPvp, late, timed, pvpDecided, pvpWins, bestScore, days: Object.keys(byDate).length });
+  return out;
 }
 
 function buildWrappedBanner(playerName) {
@@ -982,27 +1127,33 @@ function openWrappedModal(playerName, isOwnProfile) {
       <div class="wr-lead">Some partnerships are just meant to be.</div>`);
   }
 
-  // The year as a movie poster: a real film for the most-played game, the
-  // crew billed on top, and a double feature from the next favourite
+  // The year as a movie: the reason first (a box, a person, a weekday, a
+  // number), then a dissolve into the film's poster, then the title and why
   if (d.movie && d.totalPlays >= 3) {
-    const mv = d.movie.main, sec = d.movie.second;
-    const stars = [d.playerName].concat(d.companions.slice(0, 2).map(c => c.name)).map(_escapeHtml).join('<i>&middot;</i>');
-    const gname = _escapeHtml((mv.game && mv.game.name) || 'your favourite');
-    const secName = sec ? _escapeHtml((sec.game && sec.game.name) || 'your runner-up') : '';
-    slide(G.night, `
+    const mv = d.movie.main, sec = d.movie.second, fr = mv.frame;
+    const poster = typeof WR_POSTERS !== 'undefined' ? WR_POSTERS[mv.title + '|' + mv.year] : null;
+    const av = (n) => `<span class="wr-reel-av">${_escapeHtml((String(n)[0] || '?').toUpperCase())}</span>`;
+    const shot = fr.img != null
+      ? `<img class="wr-reel-blur" src="${cover(fr.img)}" alt=""><img class="wr-reel-cover" src="${cover(fr.img)}" onerror="__imgFallback(this, ${fr.img})" alt="">`
+      : fr.pair ? `<div class="wr-reel-pair">${av(fr.pair[0])}<span class="wr-reel-and">${fr.vs ? 'vs' : '&amp;'}</span>${av(fr.pair[1])}</div>`
+      : fr.word ? `<div class="wr-reel-word">${_escapeHtml(fr.word)}</div>`
+      : `<div class="wr-reel-big">${typeof fr.big === 'number' ? cnum(fr.big) : _escapeHtml(String(fr.big))}</div>`;
+    slide('linear-gradient(170deg,#050507 0%,#15121f 55%,#2a1730 100%)', `
       <div class="wr-kicker">IF YOUR YEAR WERE A MOVIE</div>
-      <div class="wr-poster">
-        <img class="wr-poster-art" src="${cover(mv.bggId)}" onerror="__imgFallback(this, ${mv.bggId})" alt="">
-        <div class="wr-poster-top">${stars}</div>
-        <div class="wr-poster-mid">
-          <div class="wr-poster-title${mv.title.length > 28 ? ' long' : ''}">${_escapeHtml(mv.title)}</div>
-          <div class="wr-poster-year">${mv.series ? 'the series &middot; ' : ''}${mv.year}</div>
+      <div class="wr-reel${poster ? '' : ' noimg'}">
+        <div class="wr-reel-b">
+          <div class="wr-reel-alt"><b>${_escapeHtml(mv.title)}</b><span>${mv.year}</span></div>
+          ${poster ? `<img class="wr-reel-poster" src="${_escapeHtml(poster)}" alt="" referrerpolicy="no-referrer" onerror="this.closest('.wr-reel').classList.add('noimg');this.remove()">` : ''}
         </div>
-        <div class="wr-poster-tag">&ldquo;${_escapeHtml(mv.hook)}&rdquo;</div>
-        <div class="wr-poster-bill">A ${_escapeHtml(d.year)} tabletop production &middot; based on ${mv.count} play${mv.count === 1 ? '' : 's'} of ${gname}${d.hours >= 1 ? ` &middot; runtime ${d.hours} hour${d.hours === 1 ? '' : 's'}` : ''}</div>
-        <div class="wr-poster-shine"></div>
+        <div class="wr-reel-a">${shot}<div class="wr-reel-cap">${fr.cap}</div></div>
+        <i class="wr-reel-flash"></i><i class="wr-reel-grain"></i><i class="wr-reel-bar top"></i><i class="wr-reel-bar bot"></i>
       </div>
-      <div class="wr-lead">Your next movie night, picked by your most-played game.${sec ? ` Double feature: <b>${_escapeHtml(sec.title)}</b> (${sec.series ? 'the series, ' : ''}${sec.year}), for all that ${secName}.` : ''}</div>`);
+      <div class="wr-film">
+        <div class="wr-film-title">${_escapeHtml(mv.title)}</div>
+        <div class="wr-film-year">${mv.series ? 'the series &middot; ' : ''}${mv.year}</div>
+        <div class="wr-film-why">${_escapeHtml(mv.hook)}</div>
+        ${sec ? `<div class="wr-film-second">Double feature: <b>${_escapeHtml(sec.title)}</b> (${sec.series ? 'the series, ' : ''}${sec.year}), ${sec.why}.</div>` : ''}
+      </div>`);
   }
 
   // Coming next year: a game on the shelf they've never played
