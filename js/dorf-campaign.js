@@ -333,33 +333,162 @@ function dorfUnlockedFor(bggId, names) {
 }
 
 // ── Drawing the track ──
+// ── The landscape behind (the user, 14 Dec 2026: "you can improve on the
+// graphics of the background much more") ──
+// A Dorfromantik view: a sky with the sun and soft clouds, hills fading into
+// the distance, and a ground of raised hexagonal tiles (forests, golden
+// fields, red-roofed villages, meadows, a river), the way the game's own map
+// looks. The same every time (a seeded random), drawn as SVG.
+function _dfRand(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const _f = (n) => (Math.round(n * 10) / 10).toString();
+const _dfHexPts = (x, y, r) => Array.from({ length: 6 }, (_, k) => { const a = Math.PI / 3 * k; return `${_f(x + r * Math.cos(a))},${_f(y + r * Math.sin(a))}`; }).join(' ');
+const DF_TILES = {
+  meadow: { top: '#97c96c', side: '#5f8f43', edge: '#4d7a37' },
+  forest: { top: '#5c9a48', side: '#3c6b31', edge: '#2f5626' },
+  field: { top: '#e6c25a', side: '#b48a2c', edge: '#9c7724' },
+  village: { top: '#b8d48f', side: '#7a9a5a', edge: '#64824a' },
+  water: { top: '#57a7dc', side: '#2f6f9e', edge: '#2a5f87' },
+};
+function _dfCloud(x, y, s, o) {
+  const c = (cx, cy, r) => `<circle cx="${_f(x + cx * s)}" cy="${_f(y + cy * s)}" r="${_f(r * s)}"/>`;
+  return `<g class="dfs-cloud" opacity="${o || 0.95}">
+      <ellipse cx="${_f(x + 2 * s)}" cy="${_f(y + 7 * s)}" rx="${_f(27 * s)}" ry="${_f(7 * s)}" fill="#cfe2f2"/>
+      <g fill="#ffffff">${c(-15, 1, 9)}${c(-5, -6, 12.5)}${c(9, -3, 10.5)}${c(19, 2, 7.5)}<ellipse cx="${_f(x + 2 * s)}" cy="${_f(y + 4 * s)}" rx="${_f(25 * s)}" ry="${_f(6.5 * s)}"/></g>
+      <g fill="#ffffff" opacity="0.7">${c(-7, -9, 5)}${c(6, -7, 4)}</g></g>`;
+}
+function _dfHills(rnd, w, y, amp, n, fill, h) {
+  const pts = Array.from({ length: n + 1 }, (_, i) => [i * w / n, y - rnd() * amp]);
+  let d = `M0 ${_f(h)} L0 ${_f(pts[0][1])}`;
+  for (let i = 0; i < n; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+    d += ` Q${_f((x0 + x1) / 2)} ${_f(Math.min(y0, y1) - amp * 0.55)} ${_f(x1)} ${_f(y1)}`;
+  }
+  return `<path d="${d} L${_f(w)} ${_f(h)} Z" fill="${fill}"/>`;
+}
+// one tile, raised: its side, its top, and what's on it
+function _dfTile(rnd, x, y, R, type) {
+  const T = DF_TILES[type];
+  let deco = '';
+  const jx = () => (rnd() - 0.5) * R * 0.9, jy = () => (rnd() - 0.5) * R * 0.7;
+  if (type === 'forest') {
+    for (let k = 0; k < 4; k++) {
+      const tx = x + jx(), ty = y + jy();
+      deco += rnd() < 0.55
+        ? `<path d="M${_f(tx)} ${_f(ty - R * 0.42)}L${_f(tx - R * 0.24)} ${_f(ty + R * 0.12)}L${_f(tx + R * 0.24)} ${_f(ty + R * 0.12)}Z" fill="#2c6331"/><path d="M${_f(tx)} ${_f(ty - R * 0.42)}L${_f(tx + R * 0.24)} ${_f(ty + R * 0.12)}L${_f(tx + R * 0.05)} ${_f(ty + R * 0.12)}Z" fill="#1f4c25"/>`
+        : `<circle cx="${_f(tx)}" cy="${_f(ty - R * 0.08)}" r="${_f(R * 0.24)}" fill="#3e8a3f"/><circle cx="${_f(tx - R * 0.07)}" cy="${_f(ty - R * 0.15)}" r="${_f(R * 0.1)}" fill="#76b85c"/>`;
+    }
+  } else if (type === 'field') {
+    for (let k = -2; k <= 2; k++) deco += `<path d="M${_f(x - R * 0.62)} ${_f(y + k * R * 0.26 - R * 0.12)}L${_f(x + R * 0.62)} ${_f(y + k * R * 0.26 + R * 0.12)}" stroke="#c79a35" stroke-width="${_f(R * 0.07)}" stroke-linecap="round" opacity="0.85"/>`;
+    if (rnd() < 0.35) deco += `<circle cx="${_f(x + jx() * 0.6)}" cy="${_f(y + jy() * 0.6)}" r="${_f(R * 0.13)}" fill="#f3d77c" stroke="#b78b2d" stroke-width="0.6"/>`;
+  } else if (type === 'village') {
+    const n = 2 + (rnd() < 0.4 ? 1 : 0);
+    for (let k = 0; k < n; k++) {
+      const hx = x + (k - (n - 1) / 2) * R * 0.48 + (rnd() - 0.5) * R * 0.15, hy = y + (k % 2 ? R * 0.18 : -R * 0.12);
+      const s = R * 0.19;
+      deco += `<rect x="${_f(hx - s)}" y="${_f(hy - s * 0.4)}" width="${_f(s * 2)}" height="${_f(s * 1.5)}" fill="#f6eedd" stroke="#b6a789" stroke-width="0.5"/>
+        <path d="M${_f(hx - s * 1.25)} ${_f(hy - s * 0.35)}L${_f(hx)} ${_f(hy - s * 1.55)}L${_f(hx + s * 1.25)} ${_f(hy - s * 0.35)}Z" fill="${rnd() < 0.5 ? '#c9503f' : '#d4683d'}"/>
+        <rect x="${_f(hx - s * 0.25)}" y="${_f(hy + s * 0.4)}" width="${_f(s * 0.5)}" height="${_f(s * 0.7)}" fill="#7a5a3c"/>`;
+    }
+  } else if (type === 'water') {
+    for (let k = 0; k < 2; k++) {
+      const wx = x + (k ? R * 0.15 : -R * 0.3), wy = y + (k ? R * 0.22 : -R * 0.15);
+      deco += `<path d="M${_f(wx - R * 0.3)} ${_f(wy)}q${_f(R * 0.15)} ${_f(-R * 0.12)} ${_f(R * 0.3)} 0q${_f(R * 0.15)} ${_f(-R * 0.12)} ${_f(R * 0.3)} 0" fill="none" stroke="#d3eefc" stroke-width="${_f(R * 0.07)}" stroke-linecap="round"/>`;
+    }
+  } else {
+    for (let k = 0; k < 4; k++) deco += `<circle cx="${_f(x + jx())}" cy="${_f(y + jy())}" r="${_f(R * 0.05)}" fill="${rnd() < 0.5 ? '#fff6d5' : '#f7d15a'}"/>`;
+  }
+  return `<polygon points="${_dfHexPts(x, y + R * 0.22, R)}" fill="${T.side}"/><polygon points="${_dfHexPts(x, y, R)}" fill="${T.top}" stroke="${T.edge}" stroke-width="0.7"/>${deco}`;
+}
+// The whole view: o = { id, w, h, ground (the first row of tiles), R, seed,
+// sun: [x, y, r], clouds: [[x, y, size, opacity]], river: x where it runs }
+function dfScene(o) {
+  const { id, w, h } = o;
+  const rnd = _dfRand(o.seed || 7);
+  const R = o.R || 16;
+  const g = o.ground;
+  const [sx, sy, sr] = o.sun || [w * 0.85, h * 0.12, 16];
+  const defs = `<linearGradient id="${id}-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d7fc6"/><stop offset="0.5" stop-color="#7fbbe8"/><stop offset="0.82" stop-color="#c7e3f1"/><stop offset="1" stop-color="#f5ead0"/></linearGradient>
+    <radialGradient id="${id}-sun"><stop offset="0" stop-color="#fffbe3"/><stop offset="0.22" stop-color="#fff1b0"/><stop offset="0.5" stop-color="#ffe38a" stop-opacity="0.45"/><stop offset="1" stop-color="#ffd76a" stop-opacity="0"/></radialGradient>
+    <linearGradient id="${id}-haze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6efd8" stop-opacity="0"/><stop offset="1" stop-color="#f6efd8" stop-opacity="0.55"/></linearGradient>`;
+  const clouds = (o.clouds || []).map(([x, y, s, op]) => _dfCloud(x, y, s, op)).join('');
+  const birds = (o.birds || []).map(([x, y]) => `<path d="M${_f(x)} ${_f(y)}q3 -3 6 0q3 -3 6 0" fill="none" stroke="#2d4a63" stroke-width="1.1" stroke-linecap="round" opacity="0.7"/>`).join('');
+  const hills = _dfHills(rnd, w, g - R * 2.6, R * 1.4, 5, '#a9cfb0', h)
+    + `<rect x="0" y="${_f(g - R * 4)}" width="${w}" height="${_f(R * 3)}" fill="url(#${id}-haze)"/>`
+    + _dfHills(rnd, w, g - R * 1.4, R * 1.1, 6, '#86b971', h)
+    + _dfHills(rnd, w, g - R * 0.3, R * 0.7, 7, '#6fa75a', h);
+  // the tiles, back to front
+  const dx = R * 1.5, dy = Math.sqrt(3) * R;
+  const cols = Math.ceil(w / dx) + 2;
+  const riverX = (y) => (o.river == null ? -999 : o.river + Math.sin(y / (R * 2.2)) * R * 1.6);
+  const tiles = [];
+  for (let row = 0; ; row++) {
+    const yBase = g + row * dy;
+    if (yBase - dy / 2 > h + R) break;
+    for (let c = -1; c < cols; c++) {
+      const x = c * dx, y = yBase + (c % 2 ? dy / 2 : 0);
+      if (y - R > h + R * 0.5) continue;
+      const n = Math.sin(x * 0.045 + (o.seed || 7)) * Math.cos(y * 0.06 + (o.seed || 7) * 1.7) + (rnd() - 0.5) * 0.5;
+      const type = Math.abs(x - riverX(y)) < R * 0.95 ? 'water'
+        : n > 0.32 ? 'forest' : n < -0.36 ? 'field' : rnd() < 0.16 ? 'village' : 'meadow';
+      tiles.push({ x, y, type });
+    }
+  }
+  tiles.sort((a, b) => a.y - b.y);
+  return { defs, art: `<rect width="${w}" height="${h}" fill="url(#${id}-sky)"/>
+      <circle cx="${_f(sx)}" cy="${_f(sy)}" r="${_f(sr * 4.2)}" fill="url(#${id}-sun)"/><circle cx="${_f(sx)}" cy="${_f(sy)}" r="${_f(sr)}" fill="#fff6c8"/>
+      ${clouds}${birds}${hills}
+      <g class="dfs-tiles">${tiles.map(t => _dfTile(rnd, t.x, t.y, R, t.type)).join('')}</g>` };
+}
+
+// ── Drawing the track ──
 function dfTrackSvg(T, opts) {
   const esc = _escapeHtml;
   const hl = new Set(((opts && opts.hl) || []).map(o => o.id));
-  const hex = (x, y, r) => Array.from({ length: 6 }, (_, k) => { const a = Math.PI / 3 * k; return `${(x + r * Math.cos(a)).toFixed(1)},${(y + r * Math.sin(a)).toFixed(1)}`; }).join(' ');
+  const hex = _dfHexPts;
   const paths = Object.values(DF_EDGE).map(E => `<path d="${E.path}" class="dft-path"/>`).join('');
   const dots = Object.values(DF_EDGE).map(E => E.pts.map(([x, y], i) => {
     const id = `${E.id}.${i}`, on = T.crossed.has(id), heart = E.heart === i;
-    return `<g class="dft-dot${on ? ' on' : ''}${hl.has(id) ? ' hl' : ''}${heart ? ' heart' : ''}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5.6"/>${on
-      ? `<path d="M${(x - 3).toFixed(1)} ${(y - 3).toFixed(1)}l6 6M${(x + 3).toFixed(1)} ${(y - 3).toFixed(1)}l-6 6"/>` : ''}${heart
-      ? `<text x="${(x + 9).toFixed(1)}" y="${(y + 3.5).toFixed(1)}" class="dft-heart">&#9829;</text>` : ''}</g>`;
+    return `<g class="dft-dot${on ? ' on' : ''}${hl.has(id) ? ' hl' : ''}${heart ? ' heart' : ''}"><circle class="sh" cx="${_f(x + 0.8)}" cy="${_f(y + 1.4)}" r="5.8"/><circle cx="${_f(x)}" cy="${_f(y)}" r="5.6"/>${on
+      ? `<path d="M${_f(x - 3)} ${_f(y - 3)}l6 6M${_f(x + 3)} ${_f(y - 3)}l-6 6"/>` : ''}${heart
+      ? `<path class="dft-heart" d="M${_f(x + 9)} ${_f(y - 1.5)}c0 -2.6 3.6 -2.6 3.6 0c0 -2.6 3.6 -2.6 3.6 0c0 2.4 -3.6 4.6 -3.6 4.6s-3.6 -2.2 -3.6 -4.6z"/>` : ''}</g>`;
   }).join('')).join('');
   const hexes = Object.entries(DF_NODES).filter(([, N]) => N.kind !== 'start').map(([k, N]) => {
     const on = T.reached.has(k), g = T.reachedAt[k];
     const words = N.name.split(' ');
     const lines = words.length > 1 && N.name.length > 8 ? [words.slice(0, -1).join(' '), words[words.length - 1]] : [N.name];
-    return `<g class="dft-hex ${N.kind}${on ? ' on' : ''}" data-df-node="${k}"><polygon points="${hex(N.x, N.y, DF_HEX)}"/>
+    const fill = N.kind === 'box' ? (on ? 'url(#dft-box)' : 'url(#dft-boxoff)') : (on ? 'url(#dft-on)' : 'url(#dft-off)');
+    const side = N.kind === 'box' ? (on ? '#8a5a22' : '#43362a') : (on ? '#3d7a2c' : '#2c3a24');
+    return `<g class="dft-hex ${N.kind}${on ? ' on' : ''}" data-df-node="${k}">
+      <polygon points="${hex(N.x + 1.5, N.y + 6, DF_HEX)}" fill="rgba(10,30,20,0.28)"/>
+      <polygon points="${hex(N.x, N.y + 4.5, DF_HEX)}" fill="${side}"/>
+      <polygon class="top" points="${hex(N.x, N.y, DF_HEX)}" fill="${fill}"/>
+      <polygon points="${hex(N.x, N.y - 1, DF_HEX - 4)}" fill="none" stroke="rgba(255,255,255,${on ? 0.28 : 0.1})" stroke-width="1"/>
       <text x="${N.x}" y="${N.y - (lines.length > 1 ? 14 : 10)}" class="dft-ic">${on ? (DF_ICON[N.name] || '&#10003;') : '&#128274;'}</text>
       ${lines.map((l, j) => `<text x="${N.x}" y="${N.y + (lines.length > 1 ? 1 : 3) + j * 9}" class="dft-name">${esc(l)}</text>`).join('')}
       ${on && g ? `<text x="${N.x}" y="${N.y + 20}" class="dft-when">Game ${g.num}</text>` : ''}</g>`;
   }).join('');
   const S = DF_NODES.S;
+  const scene = dfScene({ id: 'dft', w: 400, h: 712, ground: 604, R: 17, seed: 11, river: 92, sun: [384, 20, 13],
+    clouds: [[70, 96, 1.05, 0.95], [318, 186, 0.85, 0.92], [44, 318, 0.7, 0.85], [362, 430, 0.75, 0.88], [150, 456, 0.55, 0.8], [250, 22, 0.6, 0.9], [355, 300, 0.5, 0.8]],
+    birds: [[160, 92], [176, 84], [262, 118]] });
   return `<svg class="dft" viewBox="0 0 400 712" role="img" aria-label="The Advancement track: ${T.order.length} of ${DF_TOTAL} circles crossed">
-      <defs><linearGradient id="dft-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f7fbf"/><stop offset="0.72" stop-color="#7fb4dd"/><stop offset="0.86" stop-color="#9fcf7a"/><stop offset="1" stop-color="#5e9a44"/></linearGradient></defs>
-      <rect width="400" height="712" rx="16" fill="url(#dft-sky)"/>
-      <g class="dft-clouds"><ellipse cx="50" cy="40" rx="34" ry="11"/><ellipse cx="68" cy="32" rx="20" ry="10"/><ellipse cx="356" cy="216" rx="30" ry="10"/><ellipse cx="342" cy="208" rx="16" ry="9"/><ellipse cx="148" cy="330" rx="24" ry="8"/></g>
+      <defs>${scene.defs}
+        <linearGradient id="dft-on" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd06a"/><stop offset="1" stop-color="#549a3d"/></linearGradient>
+        <linearGradient id="dft-off" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5f7552"/><stop offset="1" stop-color="#435638"/></linearGradient>
+        <linearGradient id="dft-box" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3a95a"/><stop offset="1" stop-color="#b47630"/></linearGradient>
+        <linearGradient id="dft-boxoff" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a6552"/><stop offset="1" stop-color="#5a4a3b"/></linearGradient>
+        <clipPath id="dft-round"><rect width="400" height="712" rx="16"/></clipPath></defs>
+      <g clip-path="url(#dft-round)">${scene.art}</g>
       ${paths}${dots}${hexes}
-      <g class="dft-hiker"><circle cx="${S.x + 16}" cy="${S.y - 16}" r="5"/><path d="M${S.x + 16} ${S.y - 11}v12m-5 -8h10m-5 8l-4 7m4 -7l4 7"/></g>
+      <g class="dft-hiker" transform="translate(${S.x + 14} ${S.y - 24})">
+        <ellipse cx="0" cy="24" rx="7" ry="2" fill="rgba(0,0,0,0.25)"/>
+        <path d="M-3 22l2-8 2 8" stroke="#3b3027" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+        <rect x="-4" y="6" width="8" height="9" rx="2.5" fill="#4f6d8f"/><rect x="-6.5" y="7" width="3.5" height="7" rx="1.5" fill="#9b6a3a"/>
+        <circle cx="0" cy="3" r="3.2" fill="#f1c9a0"/><path d="M-5 1.5h10l-2-3.5h-6z" fill="#2f3a2a"/>
+        <path d="M6 4v19" stroke="#6b4a2e" stroke-width="1.4" stroke-linecap="round"/></g>
     </svg>`;
 }
 
@@ -428,7 +557,10 @@ function _dfCampaignHtml(id, c) {
   const last = games[games.length - 1];
   const nm = (k) => DF_NODES[k].name;
   // the hero: where the campaign stands
+  const heroArt = dfScene({ id: `dfh${String(id).replace(/[^a-z0-9]/gi, '')}`, w: 400, h: 260, ground: 206, R: 14, seed: [...String(id)].reduce((a, ch) => a + ch.charCodeAt(0), 3) % 97 + 3, river: 300,
+    sun: [352, 40, 13], clouds: [[262, 30, 0.6, 0.9], [388, 112, 0.5, 0.85], [214, 132, 0.42, 0.7]], birds: [[300, 78], [314, 71]] });
   const hero = `<div class="df-hero">
+      <svg class="df-hero-bg" viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs>${heroArt.defs}</defs>${heroArt.art}</svg>
       <div class="df-hero-top"><span class="df-crown">&#128081;</span><div><b>${best ? esc(best.title.title) : 'Game 1 next'}</b><small>${best ? `best title &middot; ${best.total} in Game ${best.num}` : 'the High Score List starts at Vagabond'}</small></div></div>
       <div class="df-tiles">
         <div><b>${games.length}</b><span>game${games.length === 1 ? '' : 's'}</span></div>

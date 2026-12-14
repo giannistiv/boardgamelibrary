@@ -1326,9 +1326,11 @@
   .dorf-chip span{font-size:0.66rem;color:var(--text-3)}
   .dorf-chip.on{border-color:#8fb35a;background:linear-gradient(135deg,rgba(143,179,90,0.22),rgba(91,155,213,0.12))}
   .dorf-title{font-size:0.92rem !important;line-height:1.15}
-  .dorf-sheetbtn{display:flex;justify-content:space-between;align-items:center;gap:0.6rem;width:100%;margin:0.2rem 0 0.5rem;padding:0.6rem 0.8rem;border-radius:12px;border:1px solid rgba(143,179,90,0.45);background:linear-gradient(120deg,#2f5a3a,#3e6f8e);color:#fff;font:inherit;cursor:pointer;text-align:left}
-  .dorf-sheetbtn span{font-weight:700;font-size:0.86rem}
-  .dorf-sheetbtn small{font-size:0.7rem;color:rgba(255,255,255,0.85);text-align:right}
+  .dorf-sheetbtn{position:relative;overflow:hidden;isolation:isolate;display:flex;justify-content:space-between;align-items:flex-start;gap:0.6rem;width:100%;min-height:4.6rem;margin:0.2rem 0 0.5rem;padding:0.6rem 0.8rem;border-radius:14px;border:1px solid rgba(255,255,255,0.2);background:#7fbbe8;color:#fff;font:inherit;cursor:pointer;text-align:left;box-shadow:0 6px 16px rgba(0,0,0,0.3)}
+  .dorf-sheetbtn-bg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+  .dorf-sheetbtn::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(15,35,60,0.45),rgba(15,35,60,0.05) 70%)}
+  .dorf-sheetbtn span{font-weight:700;font-size:0.9rem;text-shadow:0 1px 3px rgba(10,30,60,0.6)}
+  .dorf-sheetbtn small{font-size:0.7rem;color:#fff;text-align:right;text-shadow:0 1px 3px rgba(10,30,60,0.7)}
   .dorf-bar em{font-style:normal;font-size:0.52rem;color:var(--text-3);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
   .dorf-bars{height:150px}
   .dorf-share{display:flex;height:12px;border-radius:6px;overflow:hidden;margin:0.2rem 0 0.4rem}
@@ -1355,18 +1357,19 @@
   .df-found-one{display:flex;flex-direction:column;align-items:flex-start;gap:0.1rem;padding:0.55rem 0.7rem;border-radius:10px;border:1px solid var(--line-2);background:var(--card-2);color:var(--text);font:inherit;cursor:pointer;text-align:left}
   .df-found-one span{font-weight:700;font-size:0.84rem}
   .df-found-one small{font-size:0.7rem;color:#9fcf7a}
-  .df-hero{position:relative;overflow:hidden;border-radius:18px;padding:0.9rem 0.9rem 0.8rem;margin:0.2rem 0 1rem;color:#fff;background:linear-gradient(170deg,#3f7fbf 0%,#6fa8d6 45%,#8fc46a 78%,#4e8a3c 100%);box-shadow:0 8px 24px rgba(0,0,0,0.3)}
-  .df-hero::after{content:"";position:absolute;inset:auto -10% -40% -10%;height:70%;background:radial-gradient(ellipse at 30% 0%,rgba(255,255,255,0.18),transparent 60%);pointer-events:none}
+  .df-hero{position:relative;overflow:hidden;isolation:isolate;border-radius:18px;padding:0.9rem 0.9rem 3.4rem;margin:0.2rem 0 1rem;color:#fff;background:#7fbbe8;box-shadow:0 10px 28px rgba(0,0,0,0.35),inset 0 0 0 1px rgba(255,255,255,0.18)}
+  .df-hero-bg{position:absolute;inset:0;width:100%;height:100%;z-index:-1;display:block}
+  .df-hero::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(20,45,80,0.18),rgba(20,45,80,0) 40%,rgba(15,40,20,0) 60%,rgba(15,40,20,0.25));pointer-events:none}
   .df-hero-top{display:flex;align-items:center;gap:0.6rem;margin-bottom:0.7rem}
   .df-crown{font-size:1.7rem;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.3))}
-  .df-hero-top b{display:block;font-family:var(--font-display);font-size:1.35rem;line-height:1.1;text-shadow:0 1px 3px rgba(0,0,0,0.35)}
-  .df-hero-top small{font-size:0.72rem;opacity:0.9}
+  .df-hero-top b{display:block;font-family:var(--font-display);font-size:1.4rem;line-height:1.1;text-shadow:0 1px 2px rgba(10,30,60,0.55),0 0 12px rgba(10,30,60,0.35)}
+  .df-hero-top small{font-size:0.72rem;opacity:0.95;text-shadow:0 1px 2px rgba(10,30,60,0.6)}
   .df-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.4rem}
-  .df-tiles div{padding:0.45rem 0.5rem;border-radius:11px;background:rgba(20,40,25,0.32);backdrop-filter:blur(2px)}
+  .df-tiles div{padding:0.45rem 0.5rem;border-radius:11px;background:rgba(18,38,52,0.42);border:1px solid rgba(255,255,255,0.16);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);box-shadow:0 2px 8px rgba(0,0,0,0.18)}
   .df-tiles b{display:block;font-size:1.15rem;line-height:1.1}
   .df-tiles b small{font-size:0.7rem;opacity:0.75}
   .df-tiles span{font-size:0.64rem;opacity:0.85}
-  .df-prog{height:6px;border-radius:3px;background:rgba(255,255,255,0.25);margin-top:0.7rem;overflow:hidden}
+  .df-prog{height:7px;border-radius:4px;background:rgba(18,38,52,0.45);margin-top:0.7rem;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.15)}
   .df-prog i{display:block;height:100%;background:#fff3b0;border-radius:3px}
   .df-sec{margin:0 0 1.1rem}
   .df-sec-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:0.1rem 0.5rem;font-family:var(--font-display);font-size:1.02rem;margin-bottom:0.55rem}
@@ -1387,23 +1390,20 @@
   .df-trackwrap{border-radius:16px;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,0.3)}
   .df-undo{display:block;margin:0.45rem auto 0}
   .dft{display:block;width:100%;height:auto}
-  .dft-path{fill:none;stroke:rgba(255,255,255,0.16);stroke-width:2.2}
-  .dft-clouds ellipse{fill:rgba(255,255,255,0.32)}
-  .dft-dot circle{fill:#fbfaf3;stroke:#355036;stroke-width:1}
-  .dft-dot.on circle{fill:#e8e0c4;stroke:#6b5a3a}
-  .dft-dot.on path{stroke:#a8352a;stroke-width:1.9;stroke-linecap:round}
-  .dft-dot.hl circle{fill:#ffe48a;stroke:#d29b00;stroke-width:2;transform-box:fill-box;transform-origin:center;animation:dftPulse 1.4s ease-in-out infinite}
-  .dft-dot.heart circle{stroke:#e8505b;stroke-width:1.6}
-  .dft-heart{font-size:9px;fill:#ff6b75}
-  @keyframes dftPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.3)}}
-  .dft-hex polygon{fill:#43553a;stroke:#2a3822;stroke-width:1.6}
-  .dft-hex.on polygon{fill:#69a84a;stroke:#f6e9b2;stroke-width:2.2}
-  .dft-hex.box polygon{fill:#5b4a3b}
-  .dft-hex.box.on polygon{fill:#c4873a}
+  .dft-path{fill:none;stroke:rgba(255,255,255,0.22);stroke-width:2.4;stroke-linecap:round}
+  .dft-dot .sh{fill:rgba(15,35,30,0.32);stroke:none}
+  .dft-dot circle:not(.sh){fill:#fffdf4;stroke:#3a5638;stroke-width:1.1}
+  .dft-dot.on circle:not(.sh){fill:#ece2c2;stroke:#7a6440}
+  .dft-dot.on path{stroke:#b23a2c;stroke-width:2;stroke-linecap:round}
+  .dft-dot.hl circle:not(.sh){fill:#ffe48a;stroke:#d29b00;stroke-width:2.2;transform-box:fill-box;transform-origin:center;animation:dftPulse 1.4s ease-in-out infinite}
+  .dft-dot.heart circle:not(.sh){stroke:#e8505b;stroke-width:1.8}
+  .dft-heart{fill:#ff5a67;stroke:#fff;stroke-width:0.8}
+  .dft-hex .top{stroke:#2a3822;stroke-width:1.2}
+  .dft-hex.on .top{stroke:#fff1b8;stroke-width:2}
+  .dft-hex.box.on .top{stroke:#ffe0a6}
   .dft-ic{font-size:10px;text-anchor:middle}
-  .dft-name{font-size:7.4px;font-weight:700;fill:#f6f2df;text-anchor:middle}
-  .dft-when{font-size:6.2px;fill:#fff5c8;text-anchor:middle}
-  .dft-hiker circle,.dft-hiker path{stroke:#2c2c2c;fill:#3b3b3b;stroke-width:1.7;stroke-linecap:round}
+  .dft-name{font-size:7.4px;font-weight:700;fill:#fbf6e6;text-anchor:middle;paint-order:stroke;stroke:rgba(20,35,15,0.45);stroke-width:1.6px}
+  .dft-when{font-size:6.2px;fill:#fff5c8;text-anchor:middle;paint-order:stroke;stroke:rgba(20,35,15,0.45);stroke-width:1.4px}
   .df-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.4rem}
   .df-cards.two{grid-template-columns:repeat(2,minmax(0,1fr))}
   .df-card{display:flex;flex-direction:column;gap:0.12rem;padding:0.5rem 0.5rem 0.45rem;border-radius:12px;background:rgba(255,255,255,0.03);border:1px dashed var(--line-2);color:var(--text-3);min-width:0}

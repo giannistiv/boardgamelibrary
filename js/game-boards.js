@@ -886,7 +886,8 @@ gbRegister(DORF_BGGID, {
       const b = all.reduce((m, y) => (!m || y.g.total > m.g.total ? y : m), null);
       return b ? `<div class="dorf-across">&#127942; Best in any campaign: <b>${b.g.total}</b> (${_gbEsc(b.g.title.title)}), ${_gbEsc(b.x.name)}, Game ${b.g.num}.</div>` : '';
     })() : '';
-    const open = `<button type="button" class="dorf-sheetbtn" data-dorf-open="${_gbEsc(cur.id || '')}"><span>&#129406; The campaign sheet</span><small>${T ? `${T.order.length} of ${typeof DF_TOTAL !== 'undefined' ? DF_TOTAL : 123} circles${T.left ? ` &middot; <b>${T.left} to cross</b>` : ''}${U ? ` &middot; ${U.cards.length}/12 achievements` : ''}` : ''} &rsaquo;</small></button>`;
+    const art = typeof dfScene === 'function' ? dfScene({ id: 'dorfbtn', w: 400, h: 90, ground: 58, R: 12, seed: 23, river: 290, sun: [372, 16, 9], clouds: [[70, 22, 0.5, 0.9], [210, 14, 0.4, 0.85]] }) : null;
+    const open = `<button type="button" class="dorf-sheetbtn" data-dorf-open="${_gbEsc(cur.id || '')}">${art ? `<svg class="dorf-sheetbtn-bg" viewBox="0 0 400 90" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs>${art.defs}</defs>${art.art}</svg>` : ''}<span>&#129406; The campaign sheet</span><small>${T ? `${T.order.length} of ${typeof DF_TOTAL !== 'undefined' ? DF_TOTAL : 123} circles${T.left ? ` &middot; <b>${T.left} to cross</b>` : ''}${U ? ` &middot; ${U.cards.length}/12 achievements` : ''}` : ''} &rsaquo;</small></button>`;
     const ppl = cur.c.players || [];
     return `${head(camps.length)}${chips}
       <div class="dorf-who">${ppl.map(_gbFirst).join(', ')} &middot; since ${_gbDate(cur.c.start || (G[0] && G[0].p.date))}${cur.id ? '' : ' &middot; <i>not kept as a campaign yet</i>'}</div>
