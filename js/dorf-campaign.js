@@ -16,8 +16,10 @@
 //     4 and 5 unlock (the bottom list: what the Achievement cards' backs give).
 // Only names and how they score (from the Scoresheet) are here: what the
 // cards and boxes do stays in the box. Two links the user told (14 Dec 2026):
-// Box 1 gives the first heart, the Golden Heart; and Heart's Desire opens
-// Box 4. What opens Box 5 isn't known here: it's ticked when a card says so.
+// Box 1 gives the first heart, a Red Heart (the box's 5 wooden hearts: that
+// one, the track's three, and the Golden Heart, which comes later and is
+// ticked); and Heart's Desire opens Box 4. What opens Box 5 isn't known
+// here: it's ticked when a card says so.
 //
 // A campaign is a party (js/party-campaigns.js, kind 'dorf'): its players, a
 // name and the day it starts. A game counts for the campaign with exactly its
@@ -269,17 +271,18 @@ function dfTrack(c, games) {
 // An item that comes by itself: { why } (Red Hearts from the track, the Golden
 // Heart with Box 1), or null when it's ticked by hand.
 function dfAuto(item, T) {
-  if (item === 'Red Hearts') return { on: T.hearts.length > 0, why: 'from the track&rsquo;s heart circles' };
-  if (item === 'Golden Heart') return { on: T.reached.has('B1'), why: 'comes with Box 1' };
+  if (item === 'Red Hearts') return { on: dfRedHearts(T) > 0, why: 'the first with Box 1, three more on the track' };
   return null;
 }
+// Red Hearts: Box 1's, and one for each heart circle crossed (4 in all)
+function dfRedHearts(T) { return (T.reached.has('B1') ? 1 : 0) + T.hearts.length; }
 function dfUnlocked(c, T) {
   const cards = DF_ACH.filter(a => Object.values(DF_NODES).some((N, k) => N.name === a && T.reached.has(Object.keys(DF_NODES)[k])));
   const got = (c && c.got) || {};
   const boxes = ['B1', 'B2'].filter(n => T.reached.has(n)).map(n => DF_NODES[n].name)
     .concat(got['Heart’s Desire'] ? ['Box 4'] : [], got['Box 5'] ? ['Box 5'] : []);
   const items = DF_ITEMS.filter(i => { const a = dfAuto(i, T); return a ? a.on : !!got[i]; });
-  return { names: new Set([...cards, ...items, ...boxes]), boxes, cards, hearts: T.hearts.length, items };
+  return { names: new Set([...cards, ...items, ...boxes]), boxes, cards, hearts: dfRedHearts(T), items };
 }
 // For the score sheet (js/score-sheet.js): what the campaign at this table has
 // unlocked, so its section E shows only those rows.
@@ -406,7 +409,7 @@ function _dfCampaignHtml(id, c) {
         <div><b>${avg != null ? Math.round(avg) : '&ndash;'}</b><span>average</span></div>
         <div><b>${T.order.length}<small>/${DF_TOTAL}</small></b><span>circles</span></div>
         <div><b>${U.cards.length}<small>/12</small></b><span>achievements</span></div>
-        <div><b>${U.hearts}<small>/3</small></b><span>red hearts</span></div>
+        <div><b>${U.hearts}<small>/4</small></b><span>red hearts</span></div>
       </div>
       <div class="df-prog"><i style="width:${Math.round(T.order.length / DF_TOTAL * 100)}%"></i></div>
     </div>`;
