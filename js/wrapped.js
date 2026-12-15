@@ -448,6 +448,7 @@ function computeWrapped(playerName, year) {
     const myS = Number(p.me.s);
     if (p.me.s !== '' && p.me.s != null && Number.isFinite(myS) && myS > 0 && (!bestScore || myS > bestScore.s)) bestScore = { s: myS, bggId: p.bggId, game: g };
     p.kind = isCoop ? 'coop' : isPvP ? 'pvp' : 'solo';
+    p.mins = mins;
     const atTable = [];
     for (const s of p.sc) {
       if (!s || !s.n || s.n === playerName || HIDDEN_PLAYERS.has(s.n)) continue;
@@ -572,10 +573,14 @@ function computeWrapped(playerName, year) {
     }
   }
   // rank: exclude the owner from the field for everyone but the owner themselves
-  const field = Object.keys(yearCounts).filter(n => isOwner || !(_origCanon(n) === WRAPPED_OWNER || n === WRAPPED_OWNER));
+  // (and the people kept out on this device: the leaderboard shows names)
+  const field = Object.keys(yearCounts).filter(n => (isOwner || !(_origCanon(n) === WRAPPED_OWNER || n === WRAPPED_OWNER)) && !leftOut.has(_origCanon(n)));
   field.sort((a, b) => yearCounts[b] - yearCounts[a]);
   const rankPos = field.indexOf(playerName) + 1;
-  const rank = rankPos > 0 ? { pos: rankPos, of: field.length } : null;
+  // the neighbours on the board: two above, two below
+  const from = Math.max(0, Math.min(rankPos - 3, field.length - 5));
+  const rank = rankPos > 0 ? { pos: rankPos, of: field.length,
+    around: field.slice(from, from + 5).map((n, i) => ({ pos: from + i + 1, name: n, count: yearCounts[n], me: n === playerName })) } : null;
 
   const firstPlay = chrono[0] ? { game: findGameByBggId(chrono[0].bggId), bggId: chrono[0].bggId, date: chrono[0].date } : null;
 
@@ -694,6 +699,16 @@ function computeWrapped(playerName, year) {
     biggestTable: biggestTablePlay,
     marathonHours: marathon ? Math.round(marathon[1] / 60) : 0, marathonDate: marathon ? marathon[0] : null,
     marathonPlays: marathon ? byDate[marathon[0]] : 0,
+    // what was on the table that day: each game, how often, how long
+    marathonGames: marathon ? (() => {
+      const m = {};
+      for (const p of plays) if (p.date === marathon[0]) {
+        const e = m[p.bggId] || (m[p.bggId] = { bggId: p.bggId, game: findGameByBggId(p.bggId), count: 0, min: 0 });
+        e.count++; e.min += p.mins || 0;
+      }
+      return Object.values(m).sort((a, b) => b.min - a.min);
+    })() : [],
+    daysPlayed: Object.keys(byDate).length,
     lastYearPlays, lastYearHours: Math.round(lastYearMin / 60), rank, topDesigner, mechCount, oldest, newest,
     topByTime, milestones, topExpansion, campaignPush, campaignFinished, campaignOpen
   };
@@ -754,24 +769,22 @@ function openWrappedModal(playerName, isOwnProfile) {
     gold:   'linear-gradient(155deg,#f7971e 0%,#ff5e62 55%,#ffd200 100%)',
     night:  'linear-gradient(160deg,#0f0c29 0%,#302b63 50%,#9d50bb 100%)'
   };
-  const slide = (bg, body) => slides.push({ bg, body });
+  const slide = (bg, body, extra) => slides.push({ bg, body, extra });
+  // a wall of the year's boxes behind a slide
+  const mosaic = (list) => list.length < 4 ? '' : `<div class="wr-mosaic" aria-hidden="true">${list.slice(0, 20).map(t => `<img src="${cover(t.bggId)}" alt="" loading="lazy">`).join('')}</div>`;
+  const gname = (t) => _escapeHtml((t && t.game && t.game.name) || (t && t.name) || 'a game');
+  const card = (t, kicker, sub) => `<div class="wr-card"><img src="${cover(t.bggId)}" onerror="__imgFallback(this, ${t.bggId})" alt=""><i>${kicker}</i><b>${gname(t)}</b><span>${sub}</span></div>`;
 
   slide(G.night, `
     <div class="wr-kicker">${_escapeHtml(d.year)} WRAPPED</div>
     <div class="wr-big" style="font-size:2.3rem;line-height:1.15">${_escapeHtml(d.playerName)}'s<br>Year at the Table</div>
     <div class="wr-lead">A year of dice, cards, and questionable alliances. Let's relive it.</div>
-    <div class="wr-taphint">tap to begin &rsaquo;</div>`);
-
-  slide(G.purple, `
-    <div class="wr-kicker">YOU SHOWED UP</div>
-    <div class="wr-num">${cnum(d.totalPlays)}</div>
-    <div class="wr-label">plays logged in ${_escapeHtml(d.year)}</div>
-    <div class="wr-lead">${d.totalPlays >= 200 ? "That's borderline professional." : d.totalPlays >= 80 ? "A seriously well-played year." : d.totalPlays >= 30 ? "A great year of gaming." : "Every session counts."}</div>`);
+    <div class="wr-taphint">tap to begin &rsaquo;</div>`, mosaic(d.topGames));
 
   const lastY = Number(d.year) - 1;
   const hoursVs = d.lastYearHours >= 10 && d.hours !== d.lastYearHours
     ? ` ${Math.abs(d.hours - d.lastYearHours)} hours ${d.hours > d.lastYearHours ? 'more' : 'fewer'} than in ${lastY}.` : '';
-  const daysFlavor = `That's about ${Math.max(1, Math.round(d.hours / 24))} full day${Math.round(d.hours / 24) === 1 ? '' : 's'} of pure gaming${d.hours >= 100 ? " — no regrets." : "."}${hoursVs}`;
+  const daysFlavor = `That's about ${Math.max(1, Math.round(d.hours / 24))} full day${Math.round(d.hours / 24) === 1 ? '' : 's'} of pure gaming${d.hours >= 100 ? ", no regrets." : "."}${hoursVs}`;
   if (isOwnProfile && d.hours >= 20) {
     // Guess your hours
     const H = d.hours;
@@ -780,192 +793,107 @@ function openWrappedModal(playerName, isOwnProfile) {
     const opts = shuffle(cand.slice(0, 4).map(v => ({ label: `~${v} hours`, correct: v === H, val: v })));
     slide(G.teal, guessSlide('TIME WELL SPENT', 'How many hours do you<br>think you played?', opts,
       `You spent about ${cnum(d.hours)} hours at the table. ${daysFlavor}`));
-  } else {
-    slide(G.teal, `
-      <div class="wr-kicker">TIME WELL SPENT</div>
-      <div class="wr-num">${cnum(d.hours)}</div>
-      <div class="wr-label">hours around the table</div>
-      <div class="wr-lead">${daysFlavor}</div>`);
   }
 
-  slide(G.forest, `
-    <div class="wr-kicker">YOUR LIBRARY</div>
-    <div class="wr-num">${cnum(d.distinct)}</div>
-    <div class="wr-label">different games played</div>
-    <div class="wr-lead">${d.newCount} of them you tried for the very first time this year.</div>`);
+  // The year in numbers, over a wall of its boxes
+  const vsLast = d.lastYearPlays >= 10 ? Math.round((d.totalPlays - d.lastYearPlays) / d.lastYearPlays * 100) : null;
+  slide(G.purple, `
+    <div class="wr-kicker">YOU SHOWED UP</div>
+    <div class="wr-num">${cnum(d.totalPlays)}</div>
+    <div class="wr-label">plays logged in ${_escapeHtml(d.year)}</div>
+    <div class="wr-stats4">
+      <div><b>${cnum(d.hours)}</b><span>hours at the table</span></div>
+      <div><b>${cnum(d.distinct)}</b><span>different games</span></div>
+      <div><b>${cnum(d.newCount)}</b><span>new to you</span></div>
+      ${vsLast !== null ? `<div><b>${vsLast >= 0 ? '+' : '&minus;'}${cnum(Math.abs(vsLast))}%</b><span>plays vs ${lastY}</span></div>`
+        : `<div><b>${cnum(d.daysPlayed)}</b><span>days at the table</span></div>`}
+    </div>
+    <div class="wr-lead">${d.totalPlays >= 200 ? "That's borderline professional." : d.totalPlays >= 80 ? 'A seriously well-played year.' : d.totalPlays >= 30 ? 'A great year of gaming.' : 'Every session counts.'} ${isOwnProfile && d.hours >= 20 ? '' : daysFlavor}</div>`, mosaic(d.topGames.slice(4)));
 
-  // How it began (first play of the year)
-  if (d.totalPlays >= 8 && d.firstPlay) {
-    slide(G.night, `
-      <div class="wr-kicker">HOW IT ALL BEGAN</div>
-      <div class="wr-cover-wrap"><img class="wr-cover" src="${cover(d.firstPlay.bggId)}" onerror="__imgFallback(this, ${d.firstPlay.bggId})"></div>
-      <div class="wr-big" style="font-size:1.5rem">${_escapeHtml((d.firstPlay.game && d.firstPlay.game.name) || 'a game')}</div>
-      <div class="wr-label">your first play of ${_escapeHtml(d.year)}, on ${_escapeHtml(_fmtDateShort(d.firstPlay.date))}</div>
-      <div class="wr-lead">Little did you know what kind of year it would become.</div>`);
-  }
-
-  // You vs last year
-  if (d.lastYearPlays >= 10 && d.totalPlays >= 10) {
-    const diff = d.totalPlays - d.lastYearPlays;
-    const pct = Math.round(Math.abs(diff) / d.lastYearPlays * 100);
-    const up = diff >= 0;
-    slide(G.blue, `
-      <div class="wr-kicker">YOU vs LAST YEAR</div>
-      <div class="wr-num">${up ? '+' : '&minus;'}${cnum(Math.abs(diff))}</div>
-      <div class="wr-label">${up ? 'more' : 'fewer'} plays than ${Number(d.year) - 1} <b>(${up ? '+' : '&minus;'}${pct}%)</b></div>
-      <div class="wr-lead">${up ? (pct >= 30 ? 'You seriously leveled up this year.' : 'Trending up — nicely done.') : 'Quality over quantity, clearly.'}</div>`);
-  }
-
-  // Guess slide (own profile, enough data) — guess your #1 game
+  // Guess your #1 game (own profile)
   const topG = d.topGames[0];
-  if (topG && d.topGames.length >= 3) {
-    if (isOwnProfile) {
-      const opts = shuffle([topG, ...d.topGames.slice(1, 4)].map(x => ({
-        label: (x.game && x.game.name) || ('Game #' + x.bggId), correct: x.count === topG.count, val: x.count, show: `${x.count}\u00d7`
-      })));
-      slide(G.gold, guessSlide('QUICK — GUESS', 'What did you play<br>the most this year?', opts,
-        `You played <b>${_escapeHtml((topG.game && topG.game.name) || 'it')}</b> ${cnum(topG.count)} times.`));
-    } else {
-      slide(G.gold, `
-        <div class="wr-kicker">MOST PLAYED</div>
-        <div class="wr-cover-wrap"><img class="wr-cover" src="${cover(topG.bggId)}" onerror="__imgFallback(this, ${topG.bggId})"></div>
-        <div class="wr-big" style="font-size:1.6rem">${_escapeHtml((topG.game && topG.game.name) || 'Game')}</div>
-        <div class="wr-label">${topG.count} plays</div>`);
-    }
+  if (isOwnProfile && topG && d.topGames.length >= 3) {
+    const opts = shuffle([topG, ...d.topGames.slice(1, 4)].map(x => ({
+      label: (x.game && x.game.name) || ('Game #' + x.bggId), correct: x.count === topG.count, val: x.count, show: `${x.count}×`
+    })));
+    slide(G.gold, guessSlide('QUICK, GUESS', 'What did you play<br>the most this year?', opts,
+      `You played <b>${_escapeHtml((topG.game && topG.game.name) || 'it')}</b> ${cnum(topG.count)} times.`));
   }
 
-  // Top games podium
+  // Top games, with the hours each took
   if (d.topGames.length) {
     const top5 = d.topGames.slice(0, 5);
+    const byTime = d.topByTime[0];
+    const lead = d.hours >= 10 && byTime && byTime.bggId !== top5[0].bggId
+      ? `<b>${gname(top5[0])}</b> got the most plays, but <b>${gname(byTime)}</b> got the most hours (${Math.round(byTime.min / 60)}).` : '';
     slide(G.sunset, `
       <div class="wr-kicker">YOUR TOP GAMES</div>
       <div class="wr-toplist">
         ${top5.map((t, i) => `<div class="wr-toprow">
           <span class="wr-toprank">${i + 1}</span>
           <img class="wr-topcover" src="${cover(t.bggId)}" onerror="__imgFallback(this, ${t.bggId})">
-          <span class="wr-topname">${_escapeHtml((t.game && t.game.name) || ('Game #' + t.bggId))}</span>
-          <span class="wr-topcount">${t.count}&times;</span>
-        </div>`).join('')}
-      </div>`);
-  }
-
-  // Where the hours went: the same games ranked by time instead of plays
-  if (d.topByTime.length >= 3 && d.hours >= 10) {
-    const top5 = d.topByTime.slice(0, 5);
-    const byPlays = d.topGames[0], byTime = d.topByTime[0];
-    const nm = t => _escapeHtml((t.game && t.game.name) || ('Game #' + t.bggId));
-    const lead = byPlays.bggId === byTime.bggId
-      ? `<b>${nm(byTime)}</b> won on plays <i>and</i> on hours.`
-      : `<b>${nm(byPlays)}</b> got the most plays, but <b>${nm(byTime)}</b> got the most hours.`;
-    slide(G.teal, `
-      <div class="wr-kicker">WHERE THE HOURS WENT</div>
-      <div class="wr-toplist">
-        ${top5.map((t, i) => `<div class="wr-toprow">
-          <span class="wr-toprank">${i + 1}</span>
-          <img class="wr-topcover" src="${cover(t.bggId)}" onerror="__imgFallback(this, ${t.bggId})">
-          <span class="wr-topname">${nm(t)}</span>
-          <span class="wr-topcount">${Math.round(t.min / 60)}h</span>
+          <span class="wr-topname">${gname(t)}</span>
+          <span class="wr-topcount">${t.count}&times;<small>${t.min >= 60 ? Math.round(t.min / 60) + 'h' : Math.round(t.min) + 'm'}</small></span>
         </div>`).join('')}
       </div>
-      <div class="wr-lead">${lead}</div>`);
+      ${lead ? `<div class="wr-lead">${lead}</div>` : ''}`);
   }
 
-  // Love at first play — a game discovered this year and then played a lot
-  if (d.loveAtFirst) {
-    const lf = d.loveAtFirst;
-    slide(G.pink, `
-      <div class="wr-kicker">LOVE AT FIRST PLAY</div>
-      <div class="wr-cover-wrap"><img class="wr-cover" src="${cover(lf.bggId)}" onerror="__imgFallback(this, ${lf.bggId})"></div>
-      <div class="wr-big" style="font-size:1.5rem">${_escapeHtml((lf.game && lf.game.name) || 'a new game')}</div>
-      <div class="wr-label">discovered ${_escapeHtml(_fmtDateShort(lf.firstDate))} &middot; played ${lf.count}&times;</div>
-      <div class="wr-lead">Some games you just know from the first turn.</div>`);
-  }
-
-  // Expansion of the year — the one you reached for most
+  // New on the table: the year's first play, the love at first play, the
+  // expansion of the year, as box cards
+  const finds = [];
+  if (d.totalPlays >= 8 && d.firstPlay) finds.push(card(d.firstPlay, `First of ${_escapeHtml(d.year)}`, _escapeHtml(_fmtDateShort(d.firstPlay.date).replace(/, \d{4}$/, ''))));
+  if (d.loveAtFirst) finds.push(card(d.loveAtFirst, 'Love at first play', `new on ${_escapeHtml(_fmtDateShort(d.loveAtFirst.firstDate).replace(/, \d{4}$/, ''))}, then ${d.loveAtFirst.count}&times;`));
   if (d.topExpansion && d.topExpansion.name && d.topExpansion.count >= 3) {
-    const ex = d.topExpansion;
-    const base = findGameByBggId(ex.baseBggId);
+    const ex = d.topExpansion, base = findGameByBggId(ex.baseBggId);
+    finds.push(card({ bggId: ex.bggId, name: ex.name }, 'Expansion of the year', `${ex.count}&times;${base ? ` with ${_escapeHtml(base.name)}` : ''}`));
+  }
+  if (finds.length) {
     slide(G.pink, `
-      <div class="wr-kicker">EXPANSION OF THE YEAR</div>
-      <div class="wr-cover-wrap"><img class="wr-cover" src="${cover(ex.bggId)}" onerror="__imgFallback(this, ${ex.bggId})"></div>
-      <div class="wr-big" style="font-size:1.4rem">${_escapeHtml(ex.name)}</div>
-      <div class="wr-label">on the table ${ex.count}&times;${base ? ` with <b>${_escapeHtml(base.name)}</b>` : ''}</div>
-      <div class="wr-lead">The box never stayed closed this year.</div>`);
+      <div class="wr-kicker">NEW ON THE TABLE</div>
+      <div class="wr-cards n${finds.length}">${finds.join('')}</div>
+      <div class="wr-lead">${d.newCount} game${d.newCount === 1 ? '' : 's'} you played for the very first time this year.</div>`);
   }
 
-  // Genre/decade traveler — span between oldest & newest game played
-  if (d.oldest && d.newest && (d.newest.year - d.oldest.year) >= 25) {
-    slide(G.forest, `
-      <div class="wr-kicker">TIME TRAVELER</div>
-      <div class="wr-big" style="font-size:1.6rem">${d.oldest.year} &rarr; ${d.newest.year}</div>
-      <div class="wr-label">${d.newest.year - d.oldest.year} years of game design in one year of play</div>
-      <div class="wr-lead">From <b>${_escapeHtml(d.oldest.name)}</b> to <b>${_escapeHtml(d.newest.name)}</b> — you play across the eras.</div>`);
-  }
-
-  // Weight class
-  if (d.avgWeight) {
-    const wLabel = d.avgWeight >= 3.5 ? 'Brain-Melting' : d.avgWeight >= 2.8 ? 'Heavy' : d.avgWeight >= 2.2 ? 'Medium-Heavy' : d.avgWeight >= 1.7 ? 'Medium-Light' : 'Filler-Friendly';
-    slide(G.blue, `
-      <div class="wr-kicker">YOUR WEIGHT CLASS</div>
-      <div class="wr-num" style="font-size:3.2rem">${cnum(+d.avgWeight.toFixed(2), 2)}</div>
-      <div class="wr-label">average complexity &mdash; <b>${wLabel}</b></div>
-      ${d.heaviest ? `<div class="wr-lead">Your heaviest brain-burner: <b>${_escapeHtml(d.heaviest.name)}</b> (${d.heaviest.complexity}).</div>` : ''}`);
-  }
-
-  // Play style split (co-op / competitive / solo)
+  // Your taste: play style, weight, mechanic, designer, the eras
   if (d.totalPlays >= 10) {
     const pc = (n) => Math.round(n / d.totalPlays * 100);
     const coopP = pc(d.coop), pvpP = pc(d.pvp), soloP = pc(d.solo);
-    const dominant = coopP >= pvpP && coopP >= soloP ? 'a co-op soul at heart'
-      : pvpP >= coopP && pvpP >= soloP ? 'here to compete'
-      : 'a master of the solo table';
+    const dominant = coopP >= pvpP && coopP >= soloP ? 'a co-op soul at heart' : pvpP >= coopP && pvpP >= soloP ? 'here to compete' : 'a master of the solo table';
+    const wLabel = d.avgWeight >= 3.5 ? 'brain-melting' : d.avgWeight >= 2.8 ? 'heavy' : d.avgWeight >= 2.2 ? 'medium-heavy' : d.avgWeight >= 1.7 ? 'medium-light' : 'filler-friendly';
+    const facts = [];
+    if (d.avgWeight) facts.push(`<div class="wr-fact">${d.heaviest ? `<img src="${cover(d.heaviest.bggId)}" alt="">` : '<i>&#9878;</i>'}<span><b>${d.avgWeight.toFixed(2)} average weight</b>, ${wLabel}${d.heaviest ? `. Heaviest: ${_escapeHtml(d.heaviest.name)} (${d.heaviest.complexity})` : ''}</span></div>`);
+    if (d.topMech) facts.push(`<div class="wr-fact"><i>&#9881;</i><span><b>${_escapeHtml(d.topMech[0])}</b>, your signature mechanic, in ${d.topMech[1]} plays</span></div>`);
+    if (d.topDesigner && d.topDesigner[1] >= 5) facts.push(`<div class="wr-fact"><i>&#9998;</i><span><b>${_escapeHtml(d.topDesigner[0])}</b>, designer of your year, behind ${d.topDesigner[1]} plays</span></div>`);
+    if (d.oldest && d.newest && (d.newest.year - d.oldest.year) >= 25) facts.push(`<div class="wr-fact"><img src="${cover(d.oldest.bggId)}" alt=""><span><b>${d.oldest.year} &rarr; ${d.newest.year}</b>, from ${_escapeHtml(d.oldest.name)} to ${_escapeHtml(d.newest.name)}</span></div>`);
     slide(G.teal, `
-      <div class="wr-kicker">YOUR PLAY STYLE</div>
+      <div class="wr-kicker">YOUR TASTE</div>
       <div class="wr-splitbar">
-        <span style="width:${coopP}%;background:#38ef7d" title="Co-op"></span>
-        <span style="width:${pvpP}%;background:#ff5e62" title="Competitive"></span>
-        <span style="width:${soloP}%;background:#9d8bff" title="Solo"></span>
+        <span style="width:${coopP}%;background:#38ef7d"></span><span style="width:${pvpP}%;background:#ff5e62"></span><span style="width:${soloP}%;background:#9d8bff"></span>
       </div>
       <div class="wr-splitkey">
-        <span><i style="background:#38ef7d"></i>Co-op ${coopP}%</span>
-        <span><i style="background:#ff5e62"></i>Competitive ${pvpP}%</span>
-        <span><i style="background:#9d8bff"></i>Solo ${soloP}%</span>
+        <span><i style="background:#38ef7d"></i>Co-op ${coopP}%</span><span><i style="background:#ff5e62"></i>Competitive ${pvpP}%</span><span><i style="background:#9d8bff"></i>Solo ${soloP}%</span>
       </div>
+      <div class="wr-facts">${facts.join('')}</div>
       <div class="wr-lead">You're ${dominant}.</div>`);
   }
 
-  // Favorite mechanic
-  if (d.topMech) {
-    slide(G.pink, `
-      <div class="wr-kicker">YOUR SIGNATURE MOVE</div>
-      <div class="wr-big" style="font-size:1.9rem">${_escapeHtml(d.topMech[0])}</div>
-      <div class="wr-label">your most-played mechanic</div>
-      <div class="wr-lead">It showed up in ${d.topMech[1]} of your plays${d.mechCount >= 8 ? ` — across <b>${d.mechCount}</b> different mechanics in all` : ''}${d.topCat ? `. You can't resist a good <b>${_escapeHtml(d.topCat[0])}</b> game either.` : '.'}</div>`);
-  }
-
-  // Designer of the year
-  if (d.topDesigner && d.topDesigner[1] >= 5) {
-    slide(G.gold, `
-      <div class="wr-kicker">DESIGNER OF YOUR YEAR</div>
-      <div class="wr-big" style="font-size:1.8rem">${_escapeHtml(d.topDesigner[0])}</div>
-      <div class="wr-label">behind ${d.topDesigner[1]} of your plays</div>
-      <div class="wr-lead">When their name's on the box, you're in.</div>`);
-  }
-
-  // Crew / most played with (owner excluded for others)
+  // Crew, with the hours beside the first and the biggest table under it
   if (d.companions.length) {
     const top = d.companions.slice(0, 5);
+    const bt = d.biggestTable && d.biggestTable.size >= 5 ? d.biggestTable : null;
     slide(G.purple, `
       <div class="wr-kicker">YOUR CREW</div>
       <div class="wr-big" style="font-size:1.5rem">You played most with</div>
       <div class="wr-toplist">
-        ${top.map((c, i) => `<div class="wr-toprow">
+        ${top.map((c, i) => `<div class="wr-toprow${i === 0 ? ' first' : ''}">
           <span class="wr-toprank">${i + 1}</span>
           <span class="wr-avatar">${_escapeHtml((c.name[0] || '?').toUpperCase())}</span>
-          <span class="wr-topname">${_escapeHtml(c.name)}</span>
+          <span class="wr-topname">${_escapeHtml(c.name)}${i === 0 && c.min >= 120 ? `<small>about ${Math.round(c.min / 60)} hours together</small>` : ''}</span>
           <span class="wr-topcount">${c.count}&times;</span>
         </div>`).join('')}
-      </div>`);
+      </div>
+      ${bt ? `<div class="wr-lead"><img class="wr-inline-cover" src="${cover(bt.bggId)}" alt="">Biggest table: <b>${bt.size} players</b>, ${gname(bt)} on ${_escapeHtml(_fmtDateShort(bt.date))}.</div>` : ''}`);
   } else {
     slide(G.purple, `
       <div class="wr-kicker">LONE WOLF</div>
@@ -1001,75 +929,72 @@ function openWrappedModal(playerName, isOwnProfile) {
       <div class="wr-lead">${tg ? `Mostly over <b>${tg}</b> (${t.topGame.count}&times;).` : 'The core of your table.'}${how}</div>`);
   }
 
-  // Biggest table
-  if (d.biggestTable && d.biggestTable.size >= 5) {
-    const bt = d.biggestTable;
-    slide(G.sunset, `
-      <div class="wr-kicker">THE FULL HOUSE</div>
-      <div class="wr-num">${cnum(bt.size)}</div>
-      <div class="wr-label">players at your biggest table</div>
-      <div class="wr-lead">${_escapeHtml((bt.game && bt.game.name) || 'A big game')} on ${_escapeHtml(_fmtDateShort(bt.date))} — the more the merrier.</div>`);
-  }
-
-  // Rival
+  // The scoreboard: win rate, team record, best streak, nemesis
   const rival = d.rivals.find(r => r.games >= 3);
-  if (rival) {
-    const edge = rival.myWins > rival.theirWins ? `You hold the edge: <b>${rival.myWins}&ndash;${rival.theirWins}</b>.`
-      : rival.myWins < rival.theirWins ? `They've got your number: <b>${rival.myWins}&ndash;${rival.theirWins}</b>. Time for revenge.`
-      : `Dead even: <b>${rival.myWins}&ndash;${rival.theirWins}</b>. The rivalry continues.`;
-    slide(G.sunset, `
-      <div class="wr-kicker">YOUR NEMESIS</div>
-      <div class="wr-big" style="font-size:1.8rem">${_escapeHtml(rival.name)}</div>
-      <div class="wr-label">faced ${rival.games} times across the table</div>
-      <div class="wr-lead">${edge}</div>`);
-  }
-
-  // Your specialty (most-played high-win game)
-  if (d.specialty) {
-    const sp = d.specialty;
-    slide(G.forest, `
-      <div class="wr-kicker">YOUR SPECIALTY</div>
-      <div class="wr-cover-wrap"><img class="wr-cover" src="${cover(sp.bggId)}" onerror="__imgFallback(this, ${sp.bggId})"></div>
-      <div class="wr-big" style="font-size:1.5rem">${_escapeHtml((sp.game && sp.game.name) || 'a game')}</div>
-      <div class="wr-label">${Math.round(sp.wr * 100)}% wins over ${sp.count} plays</div>
-      <div class="wr-lead">When this hits the table, you're the one to beat.</div>`);
-  }
-
-  // The one that got away (most-played low-win game)
-  if (d.bogey) {
-    const bg = d.bogey;
-    slide(G.blue, `
-      <div class="wr-kicker">THE ONE THAT GOT AWAY</div>
-      <div class="wr-cover-wrap"><img class="wr-cover" src="${cover(bg.bggId)}" onerror="__imgFallback(this, ${bg.bggId})"></div>
-      <div class="wr-big" style="font-size:1.5rem">${_escapeHtml((bg.game && bg.game.name) || 'a game')}</div>
-      <div class="wr-label">${bg.count} plays &middot; only ${bg.wins} win${bg.wins === 1 ? '' : 's'}</div>
-      <div class="wr-lead">Your white whale. ${Number(d.year) + 1} is for revenge.</div>`);
-  }
-
-  // Longest win streak
-  if (d.winStreak >= 4) {
-    slide(G.gold, `
-      <div class="wr-kicker">ON FIRE</div>
-      <div class="wr-num">${cnum(d.winStreak)}</div>
-      <div class="wr-label">wins in a row &mdash; your hottest streak</div>
-      <div class="wr-lead">For a while there, you simply could not lose.</div>`);
-  }
-
-  // Win rate
+  const tiles = [`<div><b>${cnum(d.wins)}</b><span>wins</span></div>`];
+  if (d.coopDecided >= 10) tiles.push(`<div><b>${cnum(Math.round(d.coopWins / d.coopDecided * 100))}%</b><span>co-op won, ${d.coopWins}/${d.coopDecided}</span></div>`);
+  if (d.winStreak >= 3) tiles.push(`<div><b>${cnum(d.winStreak)}</b><span>wins in a row, your best</span></div>`);
+  if (rival) tiles.push(`<div><b>${rival.myWins}&ndash;${rival.theirWins}</b><span>vs ${_escapeHtml(rival.name)}, your nemesis</span></div>`);
+  const edge = !rival ? '' : rival.myWins > rival.theirWins ? `You hold the edge over ${_escapeHtml(rival.name)}.`
+    : rival.myWins < rival.theirWins ? `${_escapeHtml(rival.name)} has your number. Time for revenge.` : `Dead even with ${_escapeHtml(rival.name)}. The rivalry continues.`;
   slide(G.gold, `
     <div class="wr-kicker">THE SCOREBOARD</div>
     <div class="wr-num">${cnum(d.winRate)}<span style="font-size:2rem">%</span></div>
-    <div class="wr-label">win rate &middot; ${d.wins} wins</div>
-    <div class="wr-lead">${d.winRate >= 65 ? 'Ruthless. The table fears you.' : d.winRate >= 45 ? 'A worthy and balanced opponent.' : 'You play for the love of the game (and snacks).'}</div>`);
+    <div class="wr-label">win rate</div>
+    <div class="wr-stats4">${tiles.join('')}</div>
+    <div class="wr-lead">${d.winRate >= 65 ? 'Ruthless. The table fears you.' : d.winRate >= 45 ? 'A worthy and balanced opponent.' : 'You play for the love of the game (and snacks).'} ${edge}</div>`);
 
-  // Co-op record
-  if (d.coopDecided >= 10) {
-    const cwr = Math.round(d.coopWins / d.coopDecided * 100);
-    slide(G.teal, `
-      <div class="wr-kicker">TEAM RECORD</div>
-      <div class="wr-num">${cnum(cwr)}<span style="font-size:2rem">%</span></div>
-      <div class="wr-label">co-op win rate &middot; ${d.coopWins}/${d.coopDecided} beaten</div>
-      <div class="wr-lead">${cwr >= 65 ? 'Your table tackles the toughest games and wins.' : 'The games fought back — but what a ride.'}</div>`);
+  // Your specialty and your white whale, side by side
+  const duel = [];
+  if (d.specialty) duel.push(card(d.specialty, 'Your specialty', `${Math.round(d.specialty.wr * 100)}% wins over ${d.specialty.count}`));
+  if (d.bogey) duel.push(card(d.bogey, 'The one that got away', `${d.bogey.wins} win${d.bogey.wins === 1 ? '' : 's'} in ${d.bogey.count}`));
+  if (duel.length) {
+    slide(G.blue, `
+      <div class="wr-kicker">BEST &amp; WORST</div>
+      <div class="wr-cards n${duel.length}">${duel.join('')}</div>
+      <div class="wr-lead">${d.specialty ? 'When the first hits the table, you’re the one to beat.' : ''}${d.bogey ? ` The ${d.specialty ? 'other' : 'one'} is your white whale: ${Number(d.year) + 1} is for revenge.` : ''}</div>`);
+  }
+
+  // The longest day, and what was on the table
+  if (d.marathonDate && (d.marathonHours >= 3 || d.marathonPlays >= 4)) {
+    const mg = d.marathonGames.slice(0, 8);
+    const busy = d.busiestDay && d.busiestDay[0] !== d.marathonDate && d.busiestDay[1] > d.marathonPlays
+      ? ` Most games in one day: <b>${d.busiestDay[1]}</b>, on ${_escapeHtml(_fmtDateShort(d.busiestDay[0]))}.` : '';
+    slide(G.sunset, `
+      <div class="wr-kicker">YOUR LONGEST DAY</div>
+      <div class="wr-big" style="font-size:1.6rem">${_escapeHtml(_fmtDateShort(d.marathonDate))}</div>
+      <div class="wr-label">about <b>${cnum(d.marathonHours)}</b> hours &middot; ${d.marathonPlays} game${d.marathonPlays === 1 ? '' : 's'}</div>
+      <div class="wr-daygames n${Math.min(mg.length, 4)}">${mg.map(t => `<div><img src="${cover(t.bggId)}" onerror="__imgFallback(this, ${t.bggId})" alt=""><b>${t.count > 1 ? t.count + '&times;' : ''}</b><span>${gname(t)}</span></div>`).join('')}</div>
+      <div class="wr-lead">${d.marathonGames.length > mg.length ? `And ${d.marathonGames.length - mg.length} more.` : ''}${busy}${d.favDow ? ` <b>${_escapeHtml(d.favDow.name)}</b> was your power day${d.favLoc ? `, usually at <b>${_escapeHtml(d.favLoc.name)}</b>` : ''}.` : ''}</div>`);
+  }
+
+  // Campaigns: finished, pushed, still going, one row each
+  const camps = [];
+  if (d.campaignFinished) {
+    const cf = d.campaignFinished;
+    camps.push({ t: cf, tag: '&#127942; Finished', sub: cf.mine === cf.total ? `all ${cf.total} session${cf.total === 1 ? '' : 's'}${cf.oneYear ? ', in one year' : ''}` : `${cf.mine} of ${cf.total} sessions, and the finale`, pct: 100 });
+  }
+  if (d.campaignPush) {
+    const cp = d.campaignPush;
+    camps.push({ t: cp, tag: cp.justFinished ? '&#127942; Complete' : 'Pushed on', sub: _escapeHtml(cp.stageText) + (cp.gained && !cp.newToIt && cp.fromName ? `, +${cp.gained} this year` : ''), pct: cp.pct });
+  }
+  if (d.campaignOpen) {
+    const co = d.campaignOpen;
+    camps.push({ t: co, tag: 'Still going', sub: `${co.count} ${co.unit}${co.count === 1 ? '' : 's'} this year${co.latest ? `, up to ${_escapeHtml(co.label)} ${co.latest}` : ''}` });
+  }
+  if (camps.length === 1) {
+    const c = camps[0];
+    slide(G.forest, `
+      <div class="wr-kicker">YOUR CAMPAIGN</div>
+      <div class="wr-cards n1"><div class="wr-card"><img src="${cover(c.t.bggId)}" onerror="__imgFallback(this, ${c.t.bggId})" alt=""><i>${c.tag}</i><b>${gname(c.t)}</b><span>${c.sub}</span></div></div>
+      ${c.pct != null ? `<div class="wr-cpbar-wrap" style="max-width:240px;margin-left:auto;margin-right:auto"><div class="wr-cpbar" style="width:${c.pct}%"></div></div>` : ''}
+      <div class="wr-lead">The story continues next year.</div>`);
+  } else if (camps.length) {
+    slide(G.forest, `
+      <div class="wr-kicker">CAMPAIGNS</div>
+      <div class="wr-camps">${camps.map(c => `<div class="wr-camp"><img src="${cover(c.t.bggId)}" onerror="__imgFallback(this, ${c.t.bggId})" alt="">
+        <div><i>${c.tag}</i><b>${gname(c.t)}</b><span>${c.sub}</span>${c.pct != null ? `<em><u style="width:${c.pct}%"></u></em>` : ''}</div></div>`).join('')}</div>
+      <div class="wr-lead">The story continues next year.</div>`);
   }
 
   // Challenges, drawn: the 10×10 as a grid of dots (ten games, ten plays
@@ -1133,100 +1058,42 @@ function openWrappedModal(playerName, isOwnProfile) {
       ${d.milestones.length > ms.length ? `<div class="wr-lead">…and ${d.milestones.length - ms.length} more.</div>` : ''}`);
   }
 
-  // Campaign finished this year: its finale fell in the year, and you were
-  // there (Jaws of the Lion, Frosthaven, Aeon's End Legacy)
-  if (d.campaignFinished) {
-    const cf = d.campaignFinished;
-    slide(G.gold, `
-      <div class="wr-badge">&#127942;</div>
-      <div class="wr-kicker">CAMPAIGN FINISHED</div>
-      <div class="wr-big" style="font-size:1.6rem">${_escapeHtml((cf.game && cf.game.name) || 'Your campaign')}</div>
-      <div class="wr-label">${cf.oneYear ? 'started and finished' : 'finished'} in ${_escapeHtml(d.year)}</div>
-      <div class="wr-lead">${cf.mine === cf.total
-        ? `All ${cf.total} session${cf.total === 1 ? '' : 's'}, start to credits${cf.oneYear ? ', in one year' : ''}.`
-        : `You were there for ${cf.mine} of its ${cf.total} sessions, and for the finale.`}</div>`);
-  }
-
-  // Campaign push: a known length, so a real stage count (Bomb Busters,
-  // Take Time, Oathsworn, The Crew, the Fellowship, Cozy Stickerville)
-  if (d.campaignPush) {
-    const cp = d.campaignPush;
-    const lead = cp.newToIt
-      ? (cp.joinedName ? `Joined at ${cp.joinedName} this year and reached ${cp.toName}.` : `Started it this year and reached ${cp.toName}.`)
-      : cp.fromName ? `From ${cp.fromName} to ${cp.toName} this year &mdash; <b>+${cp.gained}</b>.`
-      : `From the very start to ${cp.toName} this year.`;
-    slide(G.forest, `
-      <div class="wr-kicker">${cp.justFinished ? 'CAMPAIGN COMPLETE' : 'CAMPAIGN PUSH'}</div>
-      <div class="wr-big" style="font-size:1.4rem">${_escapeHtml((cp.game && cp.game.name) || 'Your campaign')}</div>
-      <div class="wr-label">${_escapeHtml(cp.stageText)}</div>
-      <div class="wr-cpbar-wrap"><div class="wr-cpbar" style="width:${cp.pct}%"></div></div>
-      <div class="wr-lead">${lead}${cp.justFinished ? ` The last one fell in ${_escapeHtml(d.year)}.` : ''}</div>`);
-  }
-
-  // Open campaign: no fixed length, so the sessions and how far (Clank!
-  // Legacy, Mini Rogue, Codenames: Critical Role Adventures)
-  if (d.campaignOpen) {
-    const co = d.campaignOpen;
-    slide(G.purple, `
-      <div class="wr-kicker">STILL WRITING THE STORY</div>
-      <div class="wr-num">${cnum(co.count)}</div>
-      <div class="wr-label">${co.unit}${co.count === 1 ? '' : 's'} of <b>${_escapeHtml((co.game && co.game.name) || 'your campaign')}</b> this year</div>
-      <div class="wr-lead">${co.latest ? `Latest: ${_escapeHtml(co.label)} ${co.latest}. ` : ''}The next one's already waiting.</div>`);
-  }
-
-  // Busiest day
-  if (d.busiestDay) {
-    slide(G.blue, `
-      <div class="wr-kicker">YOUR BIGGEST DAY</div>
-      <div class="wr-big" style="font-size:1.7rem">${_escapeHtml(_fmtDateShort(d.busiestDay[0]))}</div>
-      <div class="wr-label">${d.busiestDay[1]} games in a single day</div>
-      ${d.favDow ? `<div class="wr-lead"><b>${_escapeHtml(d.favDow.name)}</b> was your power day${d.favLoc ? `, usually at <b>${_escapeHtml(d.favLoc.name)}</b>.` : '.'}</div>` : ''}`);
-  }
-
-  // Marathon day (most hours in a single day)
-  if (d.marathonHours >= 5 && d.marathonDate) {
-    slide(G.sunset, `
-      <div class="wr-kicker">MARATHON MODE</div>
-      <div class="wr-num">${cnum(d.marathonHours)}</div>
-      <div class="wr-label">hours of gaming in one day</div>
-      <div class="wr-lead">On ${_escapeHtml(_fmtDateShort(d.marathonDate))} you played ${d.marathonPlays} game${d.marathonPlays === 1 ? '' : 's'} and went the distance. Iron stamina.</div>`);
-  }
-
-  // Where you rank among the crew
-  if (d.rank && d.totalPlays >= 10 && d.rank.of >= 3) {
-    const r = d.rank;
-    const sup = r.pos === 1 ? '' : r.pos === 2 ? 'nd' : r.pos === 3 ? 'rd' : 'th';
-    const num = r.pos === 1 ? '#1' : r.pos + sup;
+  // Achievements earned this year, with their icons
+  let achs = [];
+  try {
+    const earned = computeAchievements(playerName);
+    const status = new Set(['tastemaker', 'critic', 'medalist']);   // these carry the latest date, not when they were earned
+    achs = ACHIEVEMENTS.filter(a => earned[a.id] && String(earned[a.id]).slice(0, 4) === d.year && !status.has(a.id))
+      .map(a => ({ ...a, date: earned[a.id] })).sort((a, b) => a.date.localeCompare(b.date));
+  } catch (_) {}
+  if (achs.length) {
+    const shown = achs.slice(-6);
+    const rest = achs.slice(0, -6);
     slide(G.night, `
-      <div class="wr-kicker">LEADERBOARD</div>
-      <div class="wr-num" style="font-size:4.2rem">${num}</div>
+      <div class="wr-kicker">ACHIEVEMENTS UNLOCKED</div>
+      <div class="wr-big" style="font-size:1.4rem">${cnum(achs.length)} earned in ${_escapeHtml(d.year)}</div>
+      <div class="wr-achs">${shown.map((a, i) => `<div class="wr-ach" style="--d:${i * 90}ms">
+        <i style="-webkit-mask-image:url(${_achievementIcon(a.id)});mask-image:url(${_achievementIcon(a.id)})"></i>
+        <b>${_escapeHtml(a.name)}</b><span>${_escapeHtml(a.desc)}</span><small>${_escapeHtml(_fmtDateShort(a.date).replace(/, \d{4}$/, ''))}</small></div>`).join('')}</div>
+      ${rest.length ? `<div class="wr-ach-more"><span>and ${rest.length} more</span><div>${rest.map(a => `<i title="${_escapeHtml(a.name + ': ' + a.desc)}" style="-webkit-mask-image:url(${_achievementIcon(a.id)});mask-image:url(${_achievementIcon(a.id)})"></i>`).join('')}</div></div>` : ''}`);
+  }
+
+  // Your place: the leaderboard and the badges
+  const badges = [];
+  if (d.isBoardSouth) badges.push('<span class="wr-chip">&#9876; Board South regular</span>');
+  if (d.isIlioupoli) badges.push('<span class="wr-chip">&#127968; Ilioupoli Bros</span>');
+  const r = d.rank && d.totalPlays >= 10 && d.rank.of >= 3 ? d.rank : null;
+  if (r || badges.length) {
+    const num = !r ? '' : r.pos === 1 ? '#1' : r.pos + (r.pos === 2 ? 'nd' : r.pos === 3 ? 'rd' : 'th');
+    slide(G.night, `
+      <div class="wr-kicker">YOUR PLACE</div>
+      ${r ? `<div class="wr-num" style="font-size:4.2rem">${num}</div>
       <div class="wr-label">most active player of ${_escapeHtml(d.year)}${d.isOwner ? '' : ' (of the crew)'}</div>
-      <div class="wr-lead">${r.pos === 1 ? 'Nobody logged more games than you. The MVP.' : `Out of ${r.of} players — a serious presence at the table.`}</div>`);
-  }
-
-  // Special badges
-  if (d.isBoardSouth) {
-    slide(G.forest, `
-      <div class="wr-badge">&#9876;</div>
-      <div class="wr-kicker">BOARD SOUTH REGULAR</div>
-      <div class="wr-big" style="font-size:1.7rem">A true Souther</div>
-      <div class="wr-lead">You're part of the Board South crew that keeps the table alive.</div>`);
-  }
-  if (d.isIlioupoli) {
-    slide(G.night, `
-      <div class="wr-badge">&#127968;</div>
-      <div class="wr-kicker">ILIOUPOLI BROS</div>
-      <div class="wr-big" style="font-size:1.7rem">Inner circle</div>
-      <div class="wr-lead">One of the Ilioupoli Bros — the games hit different at home.</div>`);
-  }
-  const duo = d.companions[0];
-  if (duo && duo.count >= 40 && !(d.trio && !d.isOwner && duo.name === WRAPPED_OWNER)) {
-    slide(G.pink, `
-      <div class="wr-badge">&#129309;</div>
-      <div class="wr-kicker">DYNAMIC DUO</div>
-      <div class="wr-big" style="font-size:1.6rem">You &amp; ${_escapeHtml(duo.name)}</div>
-      <div class="wr-label">${duo.count} games together this year${duo.min >= 120 ? ` &middot; about ${Math.round(duo.min / 60)} hours` : ''}</div>
-      <div class="wr-lead">Some partnerships are just meant to be.</div>`);
+      <div class="wr-toplist wr-board">${(r.around || []).map(x => `<div class="wr-toprow${x.me ? ' first' : ''}">
+        <span class="wr-toprank">${x.pos}</span><span class="wr-avatar">${_escapeHtml((x.name[0] || '?').toUpperCase())}</span>
+        <span class="wr-topname">${x.me ? 'You' : _escapeHtml(x.name)}</span><span class="wr-topcount">${x.count}</span></div>`).join('')}</div>` : ''}
+      ${badges.length ? `<div class="wr-chips">${badges.join('')}</div>` : ''}
+      <div class="wr-lead">${r ? (r.pos === 1 ? 'Nobody logged more games than you. The MVP.' : `Out of ${r.of} players, a serious presence at the table.`) : 'Part of the crews that keep the table alive.'}</div>`);
   }
 
   // The year as a movie: the reason first (a box, a person, a weekday, a
@@ -1292,7 +1159,7 @@ function openWrappedModal(playerName, isOwnProfile) {
       <div class="wr-bars">${bars}</div>
       <button class="wr-close" id="wr-close" aria-label="Close">&times;</button>
       <div class="wr-stage" id="wr-stage">
-        ${slides.map((s, i) => `<div class="wr-slide" data-idx="${i}" style="background:${s.bg}"><div class="wr-slide-inner">${s.body}</div></div>`).join('')}
+        ${slides.map((s, i) => `<div class="wr-slide" data-idx="${i}" style="background:${s.bg}">${s.extra || ''}<div class="wr-slide-inner">${s.body}</div></div>`).join('')}
       </div>
       <div class="wr-nav wr-nav-prev" id="wr-prev"></div>
       <div class="wr-nav wr-nav-next" id="wr-next"></div>
