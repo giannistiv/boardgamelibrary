@@ -196,6 +196,8 @@ const WR_FILMS = {
   rivalEven:   ['The Duellists', 1977, 'A feud that never ends, and neither of you backing down.'],
   rivalBehind: ['Amadeus', 1984, 'Losing to the same rival, again and again. Salieri knows the feeling.'],
   rivalAhead:  ['The Prestige', 2006, 'Always one trick ahead of your rival.'],
+  trioCoop:    ['Three Amigos', 1986, 'Three friends, one table, and a lot of shared glory.'],
+  trioPvp:     ['The Good, the Bad and the Ugly', 1966, 'Three players, one table, and a standoff every single time.'],
   late:        ['After Hours', 1985, 'Your games kept starting after 10 pm, and the nights got stranger.'],
   streak:      ['The Hustler', 1961, 'A run of wins nobody could stop.'],
   underdog:    ['Rocky', 1976, 'It was never about winning. You went the distance.'],
@@ -236,12 +238,18 @@ function _wrFilms(d, x) {
       { img: t.bggId, cap: `<b>${t.count}</b> play${t.count === 1 ? '' : 's'} of ${esc(gname(t))}` }, `for all that ${esc(gname(t))}`);
   });
   // the person always across the table
-  const duo = d.companions[0];
+  const duo = d.companions.find(c => d.isOwner || c.name !== WRAPPED_OWNER);   // everyone plays with the owner: the duo story is the next one
   if (duo && duo.count >= 15 && duo.count / N >= 0.35) {
     const list = duo.count >= 60 ? WR_FILMS.duoLong : (x.compCoop[duo.name] || 0) >= (x.compPvp[duo.name] || 0) ? WR_FILMS.duoCoop : WR_FILMS.duoPvp;
     const m = list[_wrHash([d.playerName, duo.name].sort().join('+')) % list.length];
     add('duo', 0.5 + 0.3 * Math.min(1, duo.count / N), m,
       { pair: [d.playerName, duo.name], cap: `You &amp; ${esc(duo.name)}: <b>${duo.count}</b> games together` }, `for you and ${esc(duo.name)}`);
+  }
+  // the trio
+  if (d.trio && d.trio.count >= 12) {
+    const t = d.trio, m = t.coop >= t.pvp ? WR_FILMS.trioCoop : WR_FILMS.trioPvp;
+    add('trio', 0.45 + 0.35 * t.share, m, { pair: [d.playerName].concat(t.names), cap: `You, ${esc(t.names[0])} &amp; ${esc(t.names[1])}: <b>${t.count}</b> games, all three` },
+      `for you, ${esc(t.names[0])} and ${esc(t.names[1])}`);
   }
   // the rival
   const rv = d.rivals.find(r => r.games >= 8);
@@ -385,6 +393,7 @@ function computeWrapped(playerName, year) {
   // starts, competitive record, the best score
   const compCoop = {}, compPvp = {};
   let late = 0, timed = 0, pvpDecided = 0, pvpWins = 0, bestScore = null;
+  const pairCount = {};   // two companions at the same play → how often
   const expCount = {}, expBase = {}; // expansion bggId → plays, → its base game's bggId
 
   for (const p of plays) {
@@ -438,21 +447,33 @@ function computeWrapped(playerName, year) {
     if (hm && !/ (10:00:00|12:34:05)$/.test(p.t)) { timed++; const h = Number(hm[1]); if (h >= 22 || h < 4) late++; }
     const myS = Number(p.me.s);
     if (p.me.s !== '' && p.me.s != null && Number.isFinite(myS) && myS > 0 && (!bestScore || myS > bestScore.s)) bestScore = { s: myS, bggId: p.bggId, game: g };
+    p.kind = isCoop ? 'coop' : isPvP ? 'pvp' : 'solo';
+    const atTable = [];
     for (const s of p.sc) {
       if (!s || !s.n || s.n === playerName || HIDDEN_PLAYERS.has(s.n)) continue;
       if (leftOut.has(_origCanon(s.n))) continue;
       const isOwnerCo = _origCanon(s.n) === WRAPPED_OWNER || s.n === WRAPPED_OWNER;
-      if (!isOwner && isOwnerCo) continue; // exclude the owner from others' crew
-      comp[s.n] = (comp[s.n] || 0) + 1;
-      compMin[s.n] = (compMin[s.n] || 0) + mins;
-      if (isCoop) compCoop[s.n] = (compCoop[s.n] || 0) + 1;
-      if (isPvP) compPvp[s.n] = (compPvp[s.n] || 0) + 1;
+      // the owner is in everyone's crew too, under one name for all his spellings
+      const who = isOwnerCo ? WRAPPED_OWNER : s.n;
+      if (atTable.includes(who)) continue;
+      atTable.push(who);
+      comp[who] = (comp[who] || 0) + 1;
+      compMin[who] = (compMin[who] || 0) + mins;
+      if (isCoop) compCoop[who] = (compCoop[who] || 0) + 1;
+      if (isPvP) compPvp[who] = (compPvp[who] || 0) + 1;
+      if (!isOwner && isOwnerCo) continue; // …but never someone's nemesis: that stays one of the crew
       const sameTeam = p.me.tm && s.tm && String(s.tm) === String(p.me.tm);
       if (isPvP && !noResult && !isNoResultSeat(s) && !sameTeam) {
         const r = rivalStats[s.n] || (rivalStats[s.n] = { games: 0, myWins: 0, theirWins: 0 });
         r.games++; if (p.me.w) r.myWins++; if (s.w) r.theirWins++;
       }
     }
+    // two people who sit down with you together: the trio
+    for (let i = 0; i < atTable.length; i++) for (let j = i + 1; j < atTable.length; j++) {
+      const k = [atTable[i], atTable[j]].sort().join('\u0001');
+      pairCount[k] = (pairCount[k] || 0) + 1;
+    }
+    p.atTable = atTable;
   }
 
   const sortEnt = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]);
@@ -460,6 +481,26 @@ function computeWrapped(playerName, year) {
   const topByTime = topGames.slice().sort((a, b) => b.min - a.min);
   const companions = sortEnt(comp).map(([name, count]) => ({ name, count, min: compMin[name] || 0 }));
   const rivals = Object.keys(rivalStats).map(n => ({ name: n, ...rivalStats[n] })).sort((a, b) => b.games - a.games);
+
+  // The trio: the two people most often at the table with you at the same
+  // time (for most people the owner and whoever comes with him), when it's a
+  // real habit; with the game they're most often over and how it goes
+  let trio = null;
+  const topPair = sortEnt(pairCount)[0];
+  if (topPair && topPair[1] >= 8 && topPair[1] / totalPlays >= 0.2) {
+    const names = topPair[0].split('\u0001').sort((a, b) => (comp[b] || 0) - (comp[a] || 0));
+    const tg = {};
+    let tCoop = 0, tCoopWon = 0, tPvp = 0, tMine = 0;
+    for (const p of plays) {
+      if (!names.every(n => p.atTable.includes(n))) continue;
+      tg[p.bggId] = (tg[p.bggId] || 0) + 1;
+      if (p.kind === 'coop') { tCoop++; if (p.me.w) tCoopWon++; }
+      if (p.kind === 'pvp') { tPvp++; if (p.me.w) tMine++; }
+    }
+    const tTop = sortEnt(tg)[0];
+    trio = { names, count: topPair[1], share: topPair[1] / totalPlays, coop: tCoop, coopWon: tCoopWon, pvp: tPvp, pvpMine: tMine,
+      topGame: tTop ? { bggId: Number(tTop[0]), count: tTop[1], game: findGameByBggId(tTop[0]) } : null };
+  }
 
   // first-ever play per game (all history) → which were new this year
   const firstEver = {};
@@ -642,7 +683,7 @@ function computeWrapped(playerName, year) {
   const out = {
     playerName, year, isOwner, totalPlays, wins, winRate, minutes, shelfPick,
     hours: Math.round(minutes / 60), distinct: topGames.length,
-    topGames, companions, rivals, newToMe, newCount: newToMe.length,
+    topGames, companions, rivals, trio, newToMe, newCount: newToMe.length,
     avgWeight, heaviest, lightest, topMech, topCat,
     busiestDay, favDow: favDow ? { name: DOW[favDow[0]], count: favDow[1] } : null,
     favMonth: favMonth ? { name: MON[favMonth[0]], count: favMonth[1] } : null,
@@ -684,13 +725,22 @@ function openWrappedModal(playerName, isOwnProfile) {
   const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   // an interactive guess slide: options carry data-correct; the prebaked
   // result reveals (with count-ups) when an option is tapped.
-  const guessSlide = (kicker, question, options, revealHtml) => `
+  // ...drawn as a quiz sticker (Instagram stories): tap an answer and every
+  // option shows its real number as a filling bar, the right one turns green
+  // with a tick, a wrong pick red with a shake.
+  const guessSlide = (kicker, question, options, revealHtml) => {
+    const max = Math.max(1, ...options.map(o => o.val || 0));
+    return `
     <div class="wr-kicker">${kicker}</div>
-    <div class="wr-big" style="font-size:1.5rem">${question}</div>
-    <div class="wr-guess">
-      ${options.map(o => `<button class="wr-guess-opt" data-correct="${o.correct ? 1 : 0}">${_escapeHtml(o.label)}</button>`).join('')}
+    <div class="wr-quiz">
+      <div class="wr-quiz-q">${question.replace(/<br\s*\/?>/g, ' ')}</div>
+      <div class="wr-guess">
+        ${options.map((o, i) => `<button class="wr-guess-opt" data-correct="${o.correct ? 1 : 0}" style="--p:${Math.max(4, Math.round((o.val || 0) / max * 100))}%">
+          <i class="wr-gfill"></i><span class="wr-gl">${'ABCD'[i]}</span><span class="wr-gt">${_escapeHtml(o.label)}</span><span class="wr-gv">${_escapeHtml(o.show || '')}</span></button>`).join('')}
+      </div>
     </div>
     <div class="wr-guess-result"><span class="wr-verdict"></span><span class="wr-fact">${revealHtml}</span><div class="wr-taphint" style="margin-top:0.6rem">tap to continue &rsaquo;</div></div>`;
+  };
 
   // ── Build slides ──
   const slides = [];
@@ -727,7 +777,7 @@ function openWrappedModal(playerName, isOwnProfile) {
     const H = d.hours;
     const cand = Array.from(new Set([H, Math.max(5, Math.round(H * 0.45)), Math.round(H * 0.75), Math.round(H * 1.6)]));
     while (cand.length < 4) cand.push(Math.round(H * (1.2 + cand.length * 0.5)));
-    const opts = shuffle(cand.slice(0, 4).map(v => ({ label: `~${v} hours`, correct: v === H })));
+    const opts = shuffle(cand.slice(0, 4).map(v => ({ label: `~${v} hours`, correct: v === H, val: v })));
     slide(G.teal, guessSlide('TIME WELL SPENT', 'How many hours do you<br>think you played?', opts,
       `You spent about ${cnum(d.hours)} hours at the table. ${daysFlavor}`));
   } else {
@@ -771,7 +821,7 @@ function openWrappedModal(playerName, isOwnProfile) {
   if (topG && d.topGames.length >= 3) {
     if (isOwnProfile) {
       const opts = shuffle([topG, ...d.topGames.slice(1, 4)].map(x => ({
-        label: (x.game && x.game.name) || ('Game #' + x.bggId), correct: x.bggId === topG.bggId
+        label: (x.game && x.game.name) || ('Game #' + x.bggId), correct: x.count === topG.count, val: x.count, show: `${x.count}\u00d7`
       })));
       slide(G.gold, guessSlide('QUICK — GUESS', 'What did you play<br>the most this year?', opts,
         `You played <b>${_escapeHtml((topG.game && topG.game.name) || 'it')}</b> ${cnum(topG.count)} times.`));
@@ -924,11 +974,31 @@ function openWrappedModal(playerName, isOwnProfile) {
   }
 
   // Guess your crew (own profile) — who you played with most (owner excluded)
-  if (isOwnProfile && d.companions.length >= 3) {
-    const topC = d.companions[0];
-    const opts = shuffle(d.companions.slice(0, 4).map(c => ({ label: c.name, correct: c.name === topC.name })));
-    slide(G.purple, guessSlide('ONE MORE GUESS', 'Who did you share the<br>table with most?', opts,
-      `You played with <b>${_escapeHtml(topC.name)}</b> ${cnum(topC.count)} times.`));
+  // (everyone plays with the owner, so for them the question is who's next)
+  const quizCrew = d.isOwner ? d.companions : d.companions.filter(c => c.name !== WRAPPED_OWNER);
+  if (isOwnProfile && quizCrew.length >= 3) {
+    const topC = quizCrew[0];
+    // a tie for first: every tied name is right
+    const opts = shuffle(quizCrew.slice(0, 4).map(c => ({ label: c.name, correct: c.count === topC.count, val: c.count, show: `${c.count}\u00d7` })));
+    const tiedC = quizCrew.slice(0, 4).filter(c => c.count === topC.count).map(c => `<b>${_escapeHtml(c.name)}</b>`);
+    slide(G.purple, guessSlide('ONE MORE GUESS', d.isOwner ? 'Who did you share the<br>table with most?' : `Apart from ${_escapeHtml(WRAPPED_OWNER)}, who did<br>you play with most?`, opts,
+      tiedC.length > 1 ? `A tie: ${tiedC.slice(0, -1).join(', ')} and ${tiedC[tiedC.length - 1]}, ${cnum(topC.count)} times each.`
+        : `You played with <b>${_escapeHtml(topC.name)}</b> ${cnum(topC.count)} times.`));
+  }
+
+  // The trio: you and the two people most often at the table with you at once
+  if (d.trio) {
+    const t = d.trio, nm = t.names.map(_escapeHtml);
+    const tg = t.topGame && t.topGame.count >= 3 ? _escapeHtml((t.topGame.game && t.topGame.game.name) || '') : '';
+    const how = t.coop >= t.pvp && t.coop >= 5
+      ? ` You beat the game together <b>${t.coopWon}</b> of ${t.coop} times.`
+      : t.pvp >= 5 ? ` You won <b>${t.pvpMine}</b> of the ${t.pvp} you played against each other.` : '';
+    slide(G.pink, `
+      <div class="wr-kicker">THE USUAL SUSPECTS</div>
+      <div class="wr-trio">${[d.playerName].concat(t.names).map((n, i) => `<span class="wr-avatar wr-trio-av" style="--i:${i}">${_escapeHtml((String(n)[0] || '?').toUpperCase())}</span>`).join('')}</div>
+      <div class="wr-big" style="font-size:1.45rem">You, ${nm[0]} &amp; ${nm[1]}</div>
+      <div class="wr-label">all three at the table <b>${cnum(t.count)}</b> times &middot; ${Math.round(t.share * 100)}% of your year</div>
+      <div class="wr-lead">${tg ? `Mostly over <b>${tg}</b> (${t.topGame.count}&times;).` : 'The core of your table.'}${how}</div>`);
   }
 
   // Biggest table
@@ -1002,16 +1072,48 @@ function openWrappedModal(playerName, isOwnProfile) {
       <div class="wr-lead">${cwr >= 65 ? 'Your table tackles the toughest games and wins.' : 'The games fought back — but what a ride.'}</div>`);
   }
 
-  // Challenges progress
-  if (d.ch) {
+  // Challenges, drawn: the 10×10 as a grid of dots (ten games, ten plays
+  // each), the alphabet as 26 tiles, the H-index as a staircase
+  if (d.ch && d.totalPlays >= 5) {
+    const ch = d.ch;
+    const rows = [];
+    for (let r = 0; r < 10; r++) {
+      const g = ch.tenTop[r];
+      const n = g ? Math.min(10, g.count) : 0;
+      const dots = Array.from({ length: 10 }, (_, i) => `<i class="${i < n ? 'on' : ''}" style="--d:${(r * 10 + i) * 14}ms"></i>`).join('');
+      rows.push(`<div class="wr-ten-row${g && g.count >= 10 ? ' done' : ''}">
+        ${g ? `<img src="${cover(g.bggId)}" onerror="__imgFallback(this, ${g.bggId})" alt="">` : '<span class="wr-ten-empty">?</span>'}
+        <span class="wr-ten-dots">${dots}</span>
+        <span class="wr-ten-n">${g ? (g.count > 10 ? `10<small>+${g.count - 10}</small>` : g.count) : ''}</span></div>`);
+    }
+    const doneN = ch.tenTop.filter(g => g.count >= 10).length;
+    const left = 100 - ch.tenFilled;
     slide(G.teal, `
-      <div class="wr-kicker">YOUR ${_escapeHtml(d.year)} QUESTS</div>
-      <div class="wr-quests">
-        <div class="wr-quest"><span class="wr-qnum">${d.ch.tenFilled}<span class="wr-qden">/100</span></span><span class="wr-qlbl">10&times;10</span></div>
-        <div class="wr-quest"><span class="wr-qnum">${d.ch.alphaCount}<span class="wr-qden">/26</span></span><span class="wr-qlbl">Alphabet</span></div>
-        <div class="wr-quest"><span class="wr-qnum">${d.ch.hi.h}</span><span class="wr-qlbl">H-Index</span></div>
-      </div>
-      <div class="wr-lead">${d.ch.tenComplete ? '10&times;10 complete — legendary.' : d.ch.alphaCount === 26 ? 'Full alphabet cleared!' : 'Plenty of quests still calling your name.'}</div>`);
+      <div class="wr-kicker">QUEST &middot; 10&times;10</div>
+      <div class="wr-big" style="font-size:1.25rem">Ten games, ten plays each</div>
+      <div class="wr-ten">${rows.join('')}</div>
+      <div class="wr-label">${cnum(ch.tenFilled)}<span style="opacity:0.6">/100</span> plays banked &middot; ${doneN} game${doneN === 1 ? '' : 's'} complete</div>
+      <div class="wr-lead">${ch.tenComplete ? '10&times;10 complete. Legendary.' : `Each game counts up to 10 plays. ${left} to go.`}</div>`);
+
+    const AZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+    const missing = AZ.filter(l => !ch.alpha[l]);
+    const tiles = AZ.map((l, i) => {
+      const a = ch.alpha[l];
+      return `<span class="wr-az${a ? ' on' : ''}" style="--d:${i * 35}ms"${a ? ` title="${_escapeHtml(a.name)}"` : ''}>${a ? `<img src="${cover(a.bggId)}" alt="">` : ''}<b>${l}</b></span>`;
+    }).join('');
+    const hi = ch.hi || { h: 0, list: [] };
+    const bars = hi.list.slice(0, Math.min(hi.list.length, hi.h + 3));
+    const top = Math.max(hi.h + 2, 1);
+    const need = hi.list.slice(0, hi.h + 1).reduce((s2, g) => s2 + Math.max(0, hi.h + 1 - g.count), 0) + (hi.list.length <= hi.h ? hi.h + 1 : 0);
+    slide(G.blue, `
+      <div class="wr-kicker">QUESTS &middot; ALPHABET &amp; H-INDEX</div>
+      <div class="wr-az-grid">${tiles}</div>
+      <div class="wr-label">${cnum(ch.alphaCount)}<span style="opacity:0.6">/26</span> letters, a game for each</div>
+      <div class="wr-lead" style="margin-top:0.35rem">${missing.length ? `Still missing: <b>${missing.join(' ')}</b>` : 'The whole alphabet. Every letter.'}</div>
+      ${hi.h ? `<div class="wr-hi">
+        <div class="wr-hi-bars" style="--h:${hi.h / top * 100}%">${bars.map((g, i) => `<i class="${i < hi.h ? 'on' : ''}" style="height:${Math.min(100, g.count / top * 100)}%;--d:${i * 40}ms"></i>`).join('')}<span class="wr-hi-line"></span></div>
+        <div class="wr-hi-txt"><b>H-index ${hi.h}</b>${hi.h} games played at least ${hi.h} times each, ever. Next: ${hi.h + 1} games at ${hi.h + 1}+, ${need} play${need === 1 ? '' : 's'} away.</div>
+      </div>` : ''}`);
   }
 
   // Milestones reached this year
@@ -1118,7 +1220,7 @@ function openWrappedModal(playerName, isOwnProfile) {
       <div class="wr-lead">One of the Ilioupoli Bros — the games hit different at home.</div>`);
   }
   const duo = d.companions[0];
-  if (duo && duo.count >= 40) {
+  if (duo && duo.count >= 40 && !(d.trio && !d.isOwner && duo.name === WRAPPED_OWNER)) {
     slide(G.pink, `
       <div class="wr-badge">&#129309;</div>
       <div class="wr-kicker">DYNAMIC DUO</div>
@@ -1249,13 +1351,15 @@ function openWrappedModal(playerName, isOwnProfile) {
         e.stopPropagation();
         if (gw.dataset.done) return;
         gw.dataset.done = '1';
+        gw.classList.add('revealed');
+        btn.classList.add('picked');
         const correct = btn.dataset.correct === '1';
         gw.querySelectorAll('.wr-guess-opt').forEach(b => {
           b.classList.add('locked');
           if (b.dataset.correct === '1') b.classList.add('right');
           else if (b === btn) b.classList.add('wrong');
         });
-        const res = gw.parentElement.querySelector('.wr-guess-result');
+        const res = gw.closest('.wr-slide-inner').querySelector('.wr-guess-result');
         if (res) {
           const v = res.querySelector('.wr-verdict');
           if (v) v.innerHTML = correct ? '&#127881; Nailed it! ' : 'Not quite! ';
