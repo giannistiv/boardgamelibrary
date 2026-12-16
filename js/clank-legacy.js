@@ -122,7 +122,7 @@ function _clStanding(c) {
   const st = new Map();
   const of = (n) => {
     const k = _clKey(n);
-    if (!st.has(k)) st.set(k, { n, k, checks: CL_START, wins: 0, pts: 0, played: 0, goals: 0, promos: [] });
+    if (!st.has(k)) st.set(k, { n, k, checks: CL_START, wins: 0, pts: 0, played: 0, goals: 0, spots: 0, promos: [] });
     return st.get(k);
   };
   _clList(c.players).forEach(of);
@@ -131,6 +131,8 @@ function _clStanding(c) {
   for (const g of games) {
     const rev = _clReview(c, g);
     if (rev.some(r => r.v === 0)) { dran++; xs.push(g.n); }
+    const spot = ((c.games || {})[g.n] || {}).spot;
+    if (spot) of(spot).spots++;
     for (const r of rev) {
       const s = of(r.n);
       const before = s.checks;
@@ -410,8 +412,17 @@ function _clCampHtml(c, edit) {
           : edit ? '<div class="rv-hint">Sign in to log the game.</div>' : ''}
       </div>
     </div>${logging && edit && signed ? _clLogHtml(c, next) : ''}`;
-  const reviewHtml = last ? _clReviewHtml(c, last, S, edit, true) : '';
-  return `${reviewFirst ? reviewHtml + nextHtml : nextHtml + (last ? reviewHtml : '')}
+  // The last game's end steps, open until its reviews are done; then one line
+  // under the next game, opened with a tap (the user, 16 Dec 2026: done, it
+  // still stayed open, every time).
+  let reviewHtml = '';
+  if (last && reviewFirst) reviewHtml = _clReviewHtml(c, last, S, edit, true);
+  else if (last) {
+    const open = _clGameOpen === last.n;
+    reviewHtml = `<div class="rv-sub cl-last-sub">The last game</div>
+      <div class="cl-mr cl-last${open ? ' open' : ''}">${_clMrLineHtml(c, last, open)}${open ? _clReviewHtml(c, last, S, edit, true) : ''}</div>`;
+  }
+  return `${reviewFirst ? reviewHtml + nextHtml : nextHtml + reviewHtml}
     ${S.loose.length ? `<div class="cl-loose">${S.loose.length} play${S.loose.length === 1 ? '' : 's'} of yours without a game number: the Mission Reports tab sets ${S.loose.length === 1 ? 'it' : 'them'}.</div>` : ''}
     ${_clStatusHtml(c, S, edit)}
     ${_clDranHtml(S)}
@@ -579,6 +590,18 @@ async function _clLogSave(panel, c, btn) {
 }
 
 // ── Mission Reports: the games so far, each opening to its report ──
+// A game's line: when, the scores, the Spotlight, its checkmarks; a tap opens it.
+function _clMrLineHtml(c, g, open) {
+  const esc = _escapeHtml;
+  const x = (c.games || {})[g.n] || {};
+  const rev = _clReview(c, g);
+  const scores = rev.map(r => `${esc(r.n)} <b class="${r.v === 0 ? 'zero' : ''}">${r.v === null ? '–' : r.v}</b>${r.won ? '&#9733;' : ''}`).join(' · ');
+  return `<button type="button" class="cl-mr-line" data-cl-game="${g.n}" aria-expanded="${open}">
+        <b>Game ${g.n}</b><span class="cl-mr-when">${esc(_clDate(g.p.date))}${x.side ? ` · ${x.side === 'over' ? 'Overworld' : 'Underworld'}` : ''}</span>
+        <span class="cl-mr-scores">${scores}</span>
+        <span class="cl-mr-more">${x.spot ? `Spotlight: ${esc(x.spot)}${x.spotNote ? ` (${esc(x.spotNote)})` : ''} · ` : '<i class="cl-nospot">No Spotlight yet</i> · '}+${rev.reduce((a, r) => a + r.checks, 0)}&#10003;${rev.some(r => r.v === 0) ? ' · &#10007; Dran' : ''}</span>
+      </button>`;
+}
 function _clReportsHtml(c, edit) {
   const esc = _escapeHtml;
   const S = _clStanding(c);
@@ -587,17 +610,10 @@ function _clReportsHtml(c, edit) {
   const rowsHtml = Array.from({ length: upTo }, (_, j) => {
     const n = j + 1, g = byN.get(n);
     if (!g) return `<div class="cl-mr todo"><b>Game ${n}</b><span>${n === _clNext(S.games) ? 'next' : ''}</span></div>`;
-    const x = (c.games || {})[n] || {};
-    const rev = _clReview(c, g);
     const open = _clGameOpen === n;
-    const scores = rev.map(r => `${esc(r.n)} <b class="${r.v === 0 ? 'zero' : ''}">${r.v === null ? '–' : r.v}</b>${r.won ? '&#9733;' : ''}`).join(' · ');
     return `<div class="cl-mr${open ? ' open' : ''}">
-      <button type="button" class="cl-mr-line" data-cl-game="${n}" aria-expanded="${open}">
-        <b>Game ${n}</b><span class="cl-mr-when">${esc(_clDate(g.p.date))}${x.side ? ` · ${x.side === 'over' ? 'Overworld' : 'Underworld'}` : ''}</span>
-        <span class="cl-mr-scores">${scores}</span>
-        <span class="cl-mr-more">${x.spot ? `Spotlight: ${esc(x.spot)}${x.spotNote ? ` (${esc(x.spotNote)})` : ''} · ` : ''}+${rev.reduce((a, r) => a + r.checks, 0)}&#10003;${rev.some(r => r.v === 0) ? ' · &#10007; Dran' : ''}</span>
-      </button>
-      ${open ? _clReviewHtml(c, g, S, edit, false) : ''}
+      ${_clMrLineHtml(c, g, open)}
+      ${open ? _clReviewHtml(c, g, S, edit, n === S.games[S.games.length - 1].n) : ''}
     </div>`;
   }).join('');
   const loose = S.loose.map(p => {
@@ -609,7 +625,7 @@ function _clReportsHtml(c, edit) {
   return `<div class="cl-mrs">${rowsHtml}</div>
     ${loose ? `<div class="rv-sub">Plays of yours without a game number</div>${loose}` : ''}
     ${S.games.length ? `<div class="rv-sub">So far</div>
-    <div class="cl-table">${st.map(s => `<div class="cl-trow"><b>${esc(s.n)}</b><span>${s.checks}&#10003;</span><span>${s.wins} win${s.wins === 1 ? '' : 's'}</span><span>${s.played ? Math.round(s.pts / s.played) : 0} a game</span></div>`).join('')}</div>
+    <div class="cl-table">${st.map(s => `<div class="cl-trow"><b>${esc(s.n)}</b><span>${s.checks}&#10003;</span><span>${s.wins} win${s.wins === 1 ? '' : 's'}</span><span>${s.spots} Spotlight${s.spots === 1 ? '' : 's'}</span><span>${s.played ? Math.round(s.pts / s.played) : 0} a game</span></div>`).join('')}</div>
     <div class="rv-hint">The Home Office weighs the Mission Reports and the checkmarks at the end of the campaign; how, the campaign tells you then.</div>` : ''}`;
 }
 

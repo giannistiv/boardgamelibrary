@@ -2332,7 +2332,8 @@
   .cl-r-silver{background:#c0c6cf;color:#1b1d21}
   .cl-r-gold{background:#e2b04a;color:#1b1206}
   .cl-track{display:flex;flex-wrap:wrap;gap:2px;margin:0.45rem 0 0.3rem}
-  .cl-box{width:13px;height:13px;border-radius:3px;border:1.5px solid var(--line-2);background:transparent}
+  .cl-box{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:3px;border:1.5px solid var(--line-2);background:transparent;font-style:normal;font-size:10px;font-weight:900;line-height:1;color:#1b1206}
+  .cl-box.on::after{content:'\2713'}
   .cl-box.cl-c{border-color:#b8733a}
   .cl-box.cl-s{border-color:#c0c6cf}
   .cl-box.cl-g{border-color:#e2b04a}
@@ -2341,8 +2342,7 @@
   .cl-box.cl-s.on{background:#c0c6cf}
   .cl-box.cl-g.on{background:#e2b04a}
   .cl-box.cl-mark{box-shadow:0 0 0 2px rgba(226,176,74,0.35)}
-  .cl-box.cl-pre.on{opacity:.55}
-  .cl-as-sub{font-size:0.75rem;color:var(--text-3)}
+    .cl-as-sub{font-size:0.75rem;color:var(--text-3)}
   .cl-xs{display:flex;flex-wrap:wrap;gap:0.3rem}
   .cl-x{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;background:rgba(248,113,113,0.15);color:#f87171;font-weight:800}
   .cl-log{margin-top:0.6rem;padding:0.85rem 0.95rem;border-radius:14px;background:var(--card);border:1px solid #c8962e}
@@ -2615,7 +2615,12 @@
   .cl-mr{border-radius:12px;border:1px solid var(--line);background:var(--card)}
   .cl-mr.todo{display:flex;justify-content:space-between;padding:0.55rem 0.8rem;color:var(--text-4);background:none;border-style:dashed}
   .cl-mr.todo span{font-size:0.75rem;color:#e2b04a}
-  .cl-mr-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:0.15rem 0.6rem;width:100%;padding:0.6rem 0.8rem;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+  .cl-mr-line{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;gap:0.15rem 0.6rem;width:100%;padding:0.6rem 2rem 0.6rem 0.8rem;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+  .cl-mr-line::after{content:'';position:absolute;right:0.9rem;top:0.95rem;width:7px;height:7px;border-right:2px solid var(--text-3);border-bottom:2px solid var(--text-3);transform:rotate(45deg);transition:transform .2s}
+  .cl-mr-line[aria-expanded="true"]::after{transform:rotate(-135deg);top:1.15rem}
+  .cl-nospot{font-style:normal;color:var(--text-4)}
+  .cl-last-sub{margin-top:1rem}
+  .cl-mr.cl-last{border-color:var(--line-2)}
   .cl-mr-when{font-size:0.75rem;color:var(--text-3)}
   .cl-mr-scores{flex-basis:100%;font-size:0.84rem;color:var(--text-2)}
   .cl-mr-scores b{color:var(--text)}
@@ -2625,7 +2630,7 @@
   .cl-mr-loose{display:flex;flex-wrap:wrap;align-items:center;gap:0.3rem 0.7rem;padding:0.55rem 0.8rem;margin-bottom:0.35rem;font-size:0.82rem}
   .cl-assign{margin-left:auto;display:flex;align-items:center;gap:0.35rem}
   .cl-table{display:flex;flex-direction:column;gap:0.25rem}
-  .cl-trow{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:0.8rem;font-size:0.84rem;padding:0.35rem 0;border-bottom:1px solid var(--line)}
+  .cl-trow{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;gap:0.6rem;font-size:0.84rem;padding:0.35rem 0;border-bottom:1px solid var(--line)}
   .cl-trow span{color:var(--text-3);text-align:right}
   /* ── Mini Rogue campaigns (js/mini-rogue-campaign.js; the shell is Codenames' .cr-* and Rove's .rv-*) ── */
   .mr-read{margin-top:0.7rem;padding-left:0.7rem;border-left:3px solid var(--line-3);font-family:var(--font-display);font-style:italic;font-size:0.84rem;line-height:1.5;color:var(--text-2)}
