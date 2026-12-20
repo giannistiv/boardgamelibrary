@@ -61,10 +61,14 @@ const PB_NAMES = {
   209778: ['Discovery', 'Several exits', 'Pass your Action tile', 'Dwarf & Elf special abilities', 'Mage special ability',   // Magic Maze
     'Barbarian special ability', 'Maximum Surveillance', 'Divination', 'Follow the leader!', 'Trick the Guards', 'Rearrangement mode',
     'Gestures only', 'Multidimensional mall', 'No communication', 'You have beautiful eyes', 'Vortex out of service', 'Groups forbidden'],
-  // The Fellowship of the Ring trick-taking game: only where its rulebook's notes
-  // place a chapter (Bilbo's party, Old Man Willow, Barliman, the Witch-king,
-  // Elrond, Moria's Bridge, Gimli in Lórien, the River cards)
-  429293: ['The Shire', '', '', '', 'Old Forest', '', 'Bree', 'Weathertop', '', 'Rivendell', '', '', '', 'Moria', 'Lothlórien', '', 'Great River', ''],
+  // The Fellowship of the Ring trick-taking game: the titles on its chapter cards
+  // (the user, 21 Dec 2026: the places drawn before were wrong). 1 and 2 from the
+  // rulebook, the rest from BGG's card index (title cards 2.17, 2.20, 2.23, 2.39,
+  // 3.01, 3.12, 3.19, 3.23…).
+  429293: ['A Long-expected Party', 'A Little Delay in the Shire', 'The Ring Sets Out', 'Conspiracy in Crickhollow',
+    'The Old Forest', 'Fog on the Barrow-downs', 'At the Sign of the Prancing Pony', 'A Knife in the Dark', 'Flight to the Ford',
+    'Recovery in Rivendell', 'The Council of Elrond', 'Delayed in Isengard', 'The Ring Goes South', 'The Mines of Moria',
+    'The Leaves of Lothlórien', 'The Mirror of Galadriel', 'The Great River', 'The Breaking of the Fellowship'],
 };
 const PB_MOON = 339789;   // drawn as the trip from the Earth to the Moon
 const PB_LOTR = 429293;   // The Fellowship of the Ring: the road from the Shire
@@ -483,9 +487,11 @@ function _pbLotrHtml(cells, byKey, nextCell, capOf, fresh, coop) {
         <g class="pbl-hills">${peaks}</g>
         <path class="pbl-river" d="M430 150 C 450 190, 440 220, 470 246 S 500 280, 520 290"/>
         <path class="pbl-river pbl-river-2" d="M262 190 C 280 200, 300 190, 318 210"/>
-        ${[['The Shire', 62, 292], ['Old Forest', 150, 230], ['Bree', 208, 141], ['Weathertop', 236, 107], ['Rivendell', 334, 150],
+        ${[['The Shire', 62, 292], ['Old Forest', 150, 230], ['Bree', 208, 141], ['Weathertop', 236, 107], ['Rivendell', 304, 157],
           ['Moria', 356, 138], ['Lothlórien', 462, 166], ['Great River', 470, 290]].map(([t, x, y]) => `<text class="pbl-label" x="${x}" y="${y}">${t}</text>`).join('')}`;
-  // (the places are drawn on the map; PB_NAMES gives them to the captions and Log a play)
+  // (the places are drawn on the map, each by its chapter: Bree 7, Weathertop 8,
+  // Rivendell 10, Moria 14, Lothlórien 15; PB_NAMES gives the chapters' titles
+  // to the captions and Log a play)
   return _pbVoyageHtml({ cells, byKey, nextCell, capOf, fresh, coop, pts, stopIdx, W: 520, H: 300, cls: 'pb-lotrmap', deco, names: null, r: 12, marker: '&#128141;' });
 }
 

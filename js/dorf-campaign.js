@@ -18,8 +18,9 @@
 // cards and boxes do stays in the box. Two links the user told (14 Dec 2026):
 // Box 1 gives the first heart, a Red Heart (the box's 5 wooden hearts: that
 // one, the track's three, and the Golden Heart, which comes later and is
-// ticked); and Heart's Desire opens Box 4. What opens Box 5 isn't known
-// here: it's ticked when a card says so.
+// ticked); and Heart's Desire opens Box 4. From the user's photos of the
+// cards (21 Dec 2026): On the Road to Success (Box 2's card) opens Box 5, and
+// what each Box 4 and Box 5 card asks to be unlocked (DF_GOAL).
 //
 // A campaign is a party (js/party-campaigns.js, kind 'dorf'): its players, a
 // name and the day it starts. A game counts for the campaign with exactly its
@@ -134,13 +135,13 @@ const DF_ITEMS = ['Balloon Launch Site', 'Construction Site', 'Flag Festival', '
 // Dec 2026, for the user: "can you not find all the components of the
 // boxes? Search deep"): its components, and its Achievement cards; each card
 // a line of the Campaign sheet's bottom list once it's unlocked. Box 4 opens
-// with Heart's Desire (the user); what opens Box 5 isn't written anywhere
-// readable (the cards' own text is only in photos), so it's ticked.
+// with Heart's Desire (the user), Box 5 with On the Road to Success (its
+// card's back, in the user's photo of 21 Dec 2026).
 const DF_BOXES = [
   { box: 'Box 1', node: 'B1', has: '5 Task tiles and 5 value-4 Task markers', cards: ['Red Hearts', 'Heart’s Desire'] },
   { box: 'Box 2', node: 'B2', has: '5 Landscape tiles', cards: ['On the Road to Success'] },
   { box: 'Box 4', by: 'Heart’s Desire', has: '', cards: ['Forest Cabin', 'Harvest Festival', 'Locomotive', 'Ship', 'Watchtower'] },
-  { box: 'Box 5', has: '', cards: ['Golden Heart', 'Balloon Launch Site', 'Construction Site', 'Flag Festival', 'Harbor', 'Train Station'] },
+  { box: 'Box 5', by: 'On the Road to Success', has: '', cards: ['Golden Heart', 'Balloon Launch Site', 'Construction Site', 'Flag Festival', 'Harbor', 'Train Station'] },
 ];
 // what an unlocked card brings to the table (Box 3's and the boxes')
 const DF_BRINGS = {
@@ -151,6 +152,47 @@ const DF_BRINGS = {
   'Forest Cabin': 'a Special tile', 'Harvest Festival': 'a Special tile', 'Locomotive': 'a Special tile', 'Ship': 'a Special tile', 'Watchtower': 'a Special tile',
   'Construction Site': 'a Special tile', 'Flag Festival': 'a Special tile', 'Harbor': 'a Special tile', 'Train Station': 'a Special tile',
 };
+// What each Box 4 and Box 5 card asks before it's unlocked: the words on its
+// face (the user's photos, 21 Dec 2026), and test(g) for a logged game with a
+// score sheet: what it scored toward it when it's met, else ''. No test where
+// the sheet can't tell (a territory's flags). The longest Track and Stream
+// rows score a point a tile, so they're the tiles.
+const _dfRow = (g, l) => (g.rows || {})[l] || 0;
+const _dfTasks = (l, what) => ({ text: `Score 30 points or more from ${what}`,
+  test: (g) => (_dfRow(g, l) >= 30 ? `${_dfRow(g, l)} from ${what}` : '') });
+const DF_GOAL = {
+  'Forest Cabin': _dfTasks('Forest tasks', 'Forest Tasks'),
+  'Harvest Festival': _dfTasks('Grain tasks', 'Grain Task markers'),
+  'Watchtower': _dfTasks('Village tasks', 'Village Tasks'),
+  'Locomotive': _dfTasks('Track tasks', 'Track Tasks'),
+  'Ship': _dfTasks('Stream tasks', 'Stream Tasks'),
+  'Golden Heart': { text: 'Score 18 points or more using the Red Hearts',
+    test: (g) => (_dfRow(g, 'Red Hearts') >= 18 ? `${_dfRow(g, 'Red Hearts')} from the Red Hearts` : '') },
+  'Harbor': { text: 'Score 180 points or more and have a Stream with at least 12 tiles',
+    test: (g) => (g.total >= 180 && _dfRow(g, 'Longest Stream') >= 12 ? `${g.total} points, a Stream of ${_dfRow(g, 'Longest Stream')}` : '') },
+  'Train Station': { text: 'Score 180 points or more and have a Track with at least 12 tiles',
+    test: (g) => (g.total >= 180 && _dfRow(g, 'Longest Track') >= 12 ? `${g.total} points, a Track of ${_dfRow(g, 'Longest Track')}` : '') },
+  'Flag Festival': { text: 'Score 40 points or more from a territory with 3 Flags' },
+  'Construction Site': { text: 'Score 157 points or more from Tasks (without counting points from Special tiles)',
+    test: (g) => (g.tasks >= 157 ? `${g.tasks} from Tasks` : '') },
+  'Balloon Launch Site': { text: 'Score 300 points or more', test: (g) => (g.total >= 300 ? `${g.total} points` : '') },
+};
+// The last game since its box opened (after Game `from`) that met a card's
+// goal: { g, what } or null.
+function dfGoalMet(name, games, from) {
+  const G = DF_GOAL[name];
+  if (!G || !G.test) return null;
+  for (let k = games.length - 1; k >= 0; k--) {
+    const g = games[k];
+    if (g.num <= (from || 0)) break;
+    if (g.total == null || (!g.sheet && name !== 'Balloon Launch Site')) continue;
+    const what = G.test(g);
+    if (what) return { g, what };
+  }
+  return null;
+}
+// the box a card opens
+const DF_OPENS = Object.fromEntries(DF_BOXES.filter(B => B.by).map(B => [B.by, B.box]));
 const DF_BOX_OF = Object.fromEntries(DF_BOXES.flatMap(B => B.cards.map(cd => [cd, B.box])));
 const DF_ICON = {
   'Box 1': '&#128230;', 'Box 2': '&#128230;', 'Box 4': '&#128230;', 'Box 5': '&#128230;', 'Castle': '&#127984;', 'Circus': '&#127914;', 'Clouds': '&#9729;&#65039;', 'Deer': '&#129420;',
@@ -298,6 +340,14 @@ function dfAuto(item, T) {
 }
 // Red Hearts: Box 1's, and one for each heart circle crossed (4 in all)
 function dfRedHearts(T) { return (T.reached.has('B1') ? 1 : 0) + T.hearts.length; }
+// The game after which a box's cards lie face up: the one whose circles
+// reached it, or the last game when its card was ticked (a tick keeps that
+// number since 21 Dec 2026; an older tick, true, says nothing: 0).
+function dfBoxFrom(B, c, T) {
+  if (B.node) { const g = T.reachedAt[B.node]; return g ? g.num : 0; }
+  const v = ((c && c.got) || {})[B.by || B.box];
+  return typeof v === 'number' ? v : 0;
+}
 function dfBoxOpen(B, c, T) {
   const got = (c && c.got) || {};
   return B.node ? T.reached.has(B.node) : B.by ? !!got[B.by] : !!got[B.box];
@@ -599,10 +649,16 @@ function _dfCampaignHtml(id, c) {
   const item = (i) => {
     const a = dfAuto(i, T);
     const on = a ? a.on : !!got[i];
-    const bits = on ? [DF_SCORE[i] ? esc(DF_SCORE[i]) : '', DF_BRINGS[i] ? `+ ${esc(DF_BRINGS[i])}` : '', i === 'Heart’s Desire' ? 'opened Box 4' : '', a ? a.why : ''].filter(Boolean)
-      : [a ? a.why : i === 'Heart’s Desire' ? 'opens Box 4' : DF_BRINGS[i] ? `brings ${esc(DF_BRINGS[i])}` : 'face up', a ? '' : 'tap once unlocked'].filter(Boolean);
-    return `<button type="button" class="df-item${on ? ' on' : ' try'}" ${edit && !a ? `data-df-got="${esc(i)}"` : 'disabled'} aria-pressed="${on}">
+    const bits = on ? [DF_SCORE[i] ? esc(DF_SCORE[i]) : '', DF_BRINGS[i] ? `+ ${esc(DF_BRINGS[i])}` : '', DF_OPENS[i] ? `opened ${DF_OPENS[i]}` : '', a ? a.why : ''].filter(Boolean)
+      : [a ? a.why : DF_OPENS[i] ? `opens ${DF_OPENS[i]}` : DF_BRINGS[i] ? `brings ${esc(DF_BRINGS[i])}` : 'face up', a ? '' : 'tap once unlocked'].filter(Boolean);
+    // still to unlock: what its card asks, and a game of this campaign that did it
+    const goal = !on && DF_GOAL[i] ? DF_GOAL[i].text : '';
+    const B = DF_BOXES.find(X => X.cards.includes(i));
+    const met = goal && B ? dfGoalMet(i, games, dfBoxFrom(B, c, T)) : null;
+    return `<button type="button" class="df-item${on ? ' on' : ' try'}${met ? ' met' : ''}" ${edit && !a ? `data-df-got="${esc(i)}"` : 'disabled'} aria-pressed="${on}">
         <span class="df-item-ic">${on ? DF_ICON[i] || '&#10003;' : '&#127183;'}</span><b>${esc(i)}${i === 'Red Hearts' && U.hearts ? ` &times;${U.hearts}` : ''}</b>
+        ${goal ? `<span class="df-goal">${esc(goal)}.</span>` : ''}
+        ${met ? `<span class="df-met">&#10003; Game ${met.g.num}: ${esc(met.what)}.${edit ? ' Tap to tick it.' : ''}</span>` : ''}
         <small>${bits.join(' &middot; ')}</small></button>`;
   };
   const boxHtml = DF_BOXES.map(B => {
@@ -632,7 +688,7 @@ function _dfCampaignHtml(id, c) {
         }).join('')}
         ${U.cards.length ? `<li>From <b>Box 3</b>: ${U.cards.map(cd => esc(DF_BRINGS[cd] ? `${cd} (${DF_BRINGS[cd]})` : cd)).join(', ')}${U.cards.some(cd => DF_BRINGS[cd] === 'a value-7 Task tile') ? ', with the value-7 Task markers' : ''}.</li>` : ''}
         ${U.hearts ? `<li><b>${U.hearts} Red Heart${U.hearts > 1 ? 's' : ''}</b>${U.items.includes('Golden Heart') ? ' and the <b>Golden Heart</b>' : ''}.</li>` : ''}
-        ${U.tryNow.length ? `<li>Face up beside the play area, to unlock: <b>${U.tryNow.map(esc).join(', ')}</b>.</li>` : ''}
+        ${U.tryNow.length ? `<li>Face up beside the play area, to unlock:<ul class="df-tryl">${U.tryNow.map(cd => `<li><b>${esc(cd)}</b>${DF_GOAL[cd] ? `: ${esc(DF_GOAL[cd].text.replace(/^Score /, ''))}` : ''}</li>`).join('')}</ul></li>` : ''}
         ${U.names.size ? '<li>Return 3 Landscape tiles unseen first, then mix in the Special tiles (the ones with a sign post).</li>' : ''}
         ${scoring.length ? `<li>On the score sheet, section E: ${scoring.map(n => `<b>${esc(n)}</b> (${esc(DF_SCORE[n])})`).join(', ')}.</li>` : ''}
       </ul>
@@ -712,7 +768,8 @@ async function _dfClick(ev) {
   } else if (t.dataset.dfGot) {
     const name = t.dataset.dfGot;
     const got = { ...(c.got || {}) };
-    if (got[name]) delete got[name]; else got[name] = true;
+    // ticked: kept as the last game's number (its box's cards are out from the next)
+    if (got[name]) delete got[name]; else got[name] = games.length ? games[games.length - 1].num : true;
     await pcPatch('dorf', id, { got: Object.keys(got).length ? got : null });
   }
   _dfRender();
