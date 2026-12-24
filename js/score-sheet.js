@@ -10,7 +10,48 @@
 // their own phones (a link or QR code, sheets/{code} in Firebase) and fill in
 // their own columns; it all comes together live on the phone logging the play.
 
+//
+// The user, 24 Dec 2026, about Flip 7: in a game scored round by round the
+// table is "kinda ugly… the boxes are tiny and you are afraid of clicking
+// something wrong. You also lose track of where is each player". So a sheet
+// has two views (_ssKind, _ssView):
+//   - a game of rounds: a round at a time, the players down the page with one
+//     big box each, in order of their standing when the round began;
+//   - a game of categories: the table, or a player at a time (what a phone
+//     shows first when the columns don't fit across it).
+// Either can be switched to the whole table, and the phone remembers it.
+
 const SS_ROUNDS = { g: [{ rows: [{ l: 'Round {round}' }], rep: 0, min: 3 }] };
+
+// How a game played in rounds ends, where its rules were checked (the app's
+// rules cards and the publishers' rules, 24 Dec 2026): to (the total that ends
+// it, at the end of a round; or one per player count), rounds (how many;
+// 'players': as many as there are players), low (the lowest wins), unit (what
+// a round's called), zero (a one-tap 0, for games where it's common).
+const SS_ENDS = {
+  420087: { to: 200, zero: 'Bust' },                // Flip 7
+  463441: { to: 200, zero: 'Bust' },                // Flip 7: With A Vengeance
+  15512: { rounds: 5, zero: '0' },                  // Incan Gold
+  454103: { rounds: 4, unit: 'Race', zero: '0' },   // Magical Athlete
+  446497: { rounds: 3, unit: 'Race' },              // Hot Streak
+  247367: { to: 12, unit: 'Battle', zero: '0' },    // Air, Land, and Sea
+  300367: { rounds: 4 },                            // Boomerang: Europe
+  291453: { rounds: 'players' },                    // SCOUT
+  9220: { rounds: 3, zero: '0' },                   // Saboteur
+  278553: { rounds: 4, low: true, zero: '0' },      // Silver
+  329845: { rounds: 4 },                            // Stella: Dixit Universe
+  432: { to: 66, low: true, zero: '0' },            // 6 nimmt!
+  204135: { to: 100, low: true },                   // Skyjo
+  266083: { to: 40, low: true, zero: '0' },         // L.L.A.M.A.
+  406854: { to: 15, low: true, zero: '0' },         // Odin
+  367220: { to: { 2: 40, 3: 35, 4: 30 } },          // Sea Salt & Paper
+  150145: { rounds: 10 },                           // Skull King
+};
+// Games of bids, whose points follow from the bid and the tricks: only those
+// two are asked. The tricks are kept beside the sheet's own rows (cell "0.3.t").
+const SS_BIDS = {
+  1465: { bid: 'Prediction', pts: 'Points', score: (b, t) => (b === t ? 20 + 10 * t : -10 * Math.abs(b - t)) },   // Wizard
+};
 const SS_MAX = 6000;   // the longest sheet the database takes (characters)
 // A sheet with shared: 1 has one column for the whole table (Dorfromantik:
 // one score together); Done gives its total to everyone.
@@ -43,9 +84,26 @@ function _ssBoardNow(bggId) {
   return [...Object.values(_lp.pick || {}), typed ? typed.value : _lp.b || ''].filter(Boolean).join('／');
 }
 // Whether the lowest total wins this game (golf-style: Skyjo, Turing Machine),
-// from which end the winners' scores sat at in its plays (js/records.js).
-function _ssLowWins() {
-  return typeof _recLowBest === 'function' && _recLowBest(PLAY_HISTORY[_ss.bggId] || [], false);
+// from which end the winners' scores sat at in its plays (js/records.js); its
+// rules say so until someone has won one here. (6 nimmt! is counted down from
+// 66 in this group's plays, so there the highest wins, whatever the rules say.)
+function ssLowWins(bggId) {
+  const plays = PLAY_HISTORY[bggId] || [];
+  if (typeof _recLowBest !== 'function') return false;
+  if (_recLowBest(plays, false)) return true;
+  const e = SS_ENDS[bggId];
+  if (!e || !e.low) return false;
+  return !plays.some(p => {
+    const vs = (p.sc || []).map(s => _recScore(s.s)).filter(v => v !== null);
+    return vs.length > 1 && Math.max(...vs) !== Math.min(...vs) && p.sc.some(s => s.w);
+  });
+}
+const _ssLowWins = () => ssLowWins(_ss.bggId);
+// How this game ends, at this many players: { to, rounds, unit, zero }.
+function _ssEnd() {
+  const e = SS_ENDS[_ss.bggId] || {}, n = _ss.names.length;
+  const pick = (x) => (x === 'players' ? n : x && typeof x === 'object' ? x[n] || 0 : x || 0);
+  return { to: e.low && !_ssLowWins() ? 0 : pick(e.to), rounds: pick(e.rounds), unit: e.unit || 'Round', zero: e.zero || '' };
 }
 // Each player's average and best total in this game (2+ scored plays), for under their total;
 // on a scenario's own sheet (key "id:variant"), in that scenario only.
@@ -92,7 +150,18 @@ function scoreSheetFor(bggId, b) {
 function _ssGroups(sheet, n) {
   return sheet.g.map((g, gi) => ({ g, gi })).filter(({ g }) => (!g.pmin || n >= g.pmin) && (!g.pmax || n <= g.pmax));
 }
-function _ssReps(gi, g) { return g.rep == null ? 1 : Math.max(g.min || 1, (_ss.reps[gi] || 0)); }
+// How many rounds a repeating block has for sure (0: as many as it takes),
+// the last one with anything in it, and how many the table shows.
+function _ssRoundTotal(g) { const r = _ssEnd().rounds; return g.rep > 0 ? Math.min(g.rep, r || g.rep) : r; }
+function _ssLastFilled(gi, v = _ss.v) {
+  let last = 0;
+  for (const key in v) {
+    const [a, r] = key.split('.').map(Number);
+    if (a === gi && r > last && Object.keys(v[key]).length) last = r;
+  }
+  return last;
+}
+function _ssReps(gi, g) { return g.rep == null ? 1 : Math.max(g.min || 1, _ss.reps[gi] || 0, _ssRoundTotal(g), _ssLastFilled(gi)); }
 const _ssCell = (gi, r, ri) => `${gi}.${r}.${ri}`;
 // An expansion's row shows when the play has that expansion, or on "+ Expansion rows";
 // a campaign's unlockable (row.u: Dorfromantik's section E) once the campaign at
@@ -112,6 +181,16 @@ const _ssNum = (v) => {
   return x === null || !isFinite(x) ? 0 : x;
 };
 
+// What a cell adds to the total: its number, or its tick's (an outright win
+// or loss is worth nothing in points).
+function _ssWorth(row, val) {
+  if (val == null || val === '' || val === false || row.t === 'stat') return 0;
+  if (row.t === 'check' || row.t === 'radio' || row.t === 'win') {
+    return typeof row.v === 'number' ? (row.neg ? -1 : 1) * Math.abs(row.v) : 0;
+  }
+  const x = _ssNum(val);
+  return row.neg ? -Math.abs(x) : x;
+}
 // Each player's total, and who won or lost outright on the sheet.
 function _ssTotals(names) {
   const tot = names.map(() => 0), won = names.map(() => false), lost = names.map(() => false), filled = names.map(() => false), zero = names.map(() => false);
@@ -127,15 +206,10 @@ function _ssTotals(names) {
           any = true;
           filled[i] = true;
           if (row.t === 'stat') return;
-          if (row.t === 'check' || row.t === 'radio' || row.t === 'win') {
-            if (row.v === 'win') won[i] = true;
-            else if (row.v === 'lose') lost[i] = true;
-            else if (row.v === 'zero') { lost[i] = true; zero[i] = true; }   // knocked out in Clank! Legacy: the total is 0
-            else tot[i] += (row.neg ? -1 : 1) * Math.abs(_ssNum(row.v));
-            return;
-          }
-          const x = _ssNum(val);
-          tot[i] += row.neg ? -Math.abs(x) : x;
+          if (row.v === 'win') won[i] = true;
+          else if (row.v === 'lose') lost[i] = true;
+          else if (row.v === 'zero') { lost[i] = true; zero[i] = true; }   // knocked out in Clank! Legacy: the total is 0
+          tot[i] += _ssWorth(row, val);
         });
       });
     }
@@ -160,6 +234,7 @@ const SS_WORTH = /\d|½|\b(VP|OP)\b|point|per |each|value|minus|−/i, SS_NOT = 
 // The part of a card's line that names the row ("+7 per full column" out of
 // Azul's one line for rows, columns and colours), or the whole line.
 function _ssHint(label) {
+  if (/^\{?round/i.test(label)) return '';   // "Round 3" names no part of the scoring
   const stems = _ssStems(String(label).replace(/\{round(Label)?\}/g, ''));
   if (!stems.length || !_ssHow.length) return '';
   const hits = (t) => { const w = new Set(_ssStems(t)); return stems.filter(s => w.has(s)).length; };
@@ -217,13 +292,20 @@ function _ssShow() {
     document.body.appendChild(ov);
     ov.addEventListener('click', _ssClick);
     ov.addEventListener('input', _ssInput);
-    ov.addEventListener('focusout', (e) => { if (e.target.matches('.ss-in')) _ssFlush(); });
+    ov.addEventListener('focusout', (e) => { if (e.target.matches('.ss-in')) { _ssFlush(); ov.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); } });
+    // whose box it is, and which row: lit up while it's typed in
+    ov.addEventListener('focusin', (e) => {
+      if (!e.target.matches('.ss-in')) return;
+      ov.querySelectorAll('.cur').forEach(x => x.classList.remove('cur'));
+      const line = e.target.closest('tr, .ss-row, .ss-line');
+      if (line) line.classList.add('cur');
+      const col = ov.querySelectorAll('.ss-table thead .ss-p')[Number(e.target.dataset.p)];
+      if (col) col.classList.add('cur');
+    });
     ov.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' || !e.target.matches('.ss-in')) return;
       e.preventDefault();
-      // down the player's column: one player's points, row after row
-      const col = [...ov.querySelectorAll(`.ss-in[data-p="${e.target.dataset.p}"]`)];
-      const next = col[col.indexOf(e.target) + 1];
+      const next = _ssNextBox(e.target);
       if (next) next.focus(); else e.target.blur();
     });
   }
@@ -232,12 +314,29 @@ function _ssShow() {
   _ssLoadHints();
   ov.classList.add('open');
   ov._navClose = _ssClose;
+  _ssAwake(_ssKind() === 'rounds');
   if (typeof navOverlayOpened === 'function') navOverlayOpened('ss');
 }
+// A game of rounds keeps the sheet open on the table till it's over: the
+// screen stays on (where the phone allows it), and comes back on with the app.
+let _ssLock = null;
+async function _ssAwake(on) {
+  try {
+    if (on && navigator.wakeLock && !_ssLock) {
+      _ssLock = await navigator.wakeLock.request('screen');
+      _ssLock.addEventListener('release', () => { _ssLock = null; });
+    } else if (!on && _ssLock) { const l = _ssLock; _ssLock = null; await l.release(); }
+  } catch (_) { _ssLock = null; }
+}
+document.addEventListener('visibilitychange', () => {
+  const ov = document.getElementById('ss-overlay');
+  if (!document.hidden && _ss && ov && ov.classList.contains('open') && _ssKind() === 'rounds') _ssAwake(true);
+});
 function _ssClose() {
   const ov = document.getElementById('ss-overlay');
   if (!ov || !ov.classList.contains('open')) return;
   _ssFlush();
+  _ssAwake(false);
   ov.classList.remove('open');
   ov._navClose = null;
   if (typeof navOverlayClosed === 'function') navOverlayClosed('ss');
@@ -255,11 +354,13 @@ function _ssRender() {
   const ownHints = groups.some(({ g }) => g.rows.some(r => r.h));
   const optWhat = groups.some(({ g }) => g.rows.some(r => r.opt && r.u)) ? 'rows for what&rsquo;s still locked' : 'expansion rows';
   const cols = names.length;
+  const steps = _ssView() === 'steps', kind = _ssKind();
   const me = (i) => (_ss.join && i === _ss.me ? ' me' : '');
-  const head = names.map((n, i) => `<th class="ss-p${me(i)}" scope="col" title="${esc(n)}"><span class="lp-avatar" aria-hidden="true">${avatarInner(n)}</span><span class="ss-pn">${esc(String(n).split(/[\s-]/)[0])}</span></th>`).join('');
+  const head = names.map((n, i) => `<th class="ss-p${me(i)}" scope="col" title="${esc(n)}"><span class="lp-avatar" aria-hidden="true">${avatarInner(n)}</span><span class="ss-pn">${esc(_ssShort(n))}</span></th>`).join('');
   let body = '';
-  for (const { g, gi } of groups) {
+  for (const { g, gi } of steps ? [] : groups) {
     const reps = _ssReps(gi, g);
+    if (!g.rows.some(_ssShows)) continue;   // another map's block (Ticket to Ride)
     if (g.h) body += `<tr class="ss-h"><th colspan="${cols + 1}">${esc(g.h)}</th></tr>`;
     for (let r = 1; r <= reps; r++) {
       if (g.rep != null && g.rows.length > 1) body += `<tr class="ss-h"><th colspan="${cols + 1}">Round ${r}</th></tr>`;
@@ -281,7 +382,7 @@ function _ssRender() {
         }).join('')}</tr>`;
       });
     }
-    if (g.rep != null && (g.rep === 0 || reps < g.rep)) body += `<tr class="ss-more"><td colspan="${cols + 1}"><button type="button" class="lp-textbtn" data-ss-more="${gi}">+ Round ${reps + 1}</button>${reps > (g.min || 1) ? ` <button type="button" class="lp-textbtn" data-ss-less="${gi}">Remove round ${reps}</button>` : ''}</td></tr>`;
+    if (g.rep != null && (g.rep === 0 || reps < g.rep)) body += `<tr class="ss-more"><td colspan="${cols + 1}"><button type="button" class="lp-textbtn" data-ss-more="${gi}">+ Round ${reps + 1}</button>${reps > Math.max(g.min || 1, _ssRoundTotal(g)) ? ` <button type="button" class="lp-textbtn" data-ss-less="${gi}">Remove round ${reps}</button>` : ''}</td></tr>`;
   }
   ov.innerHTML = `<div class="lp-sheet ss-sheet">
       <header class="lp-head">
@@ -289,26 +390,294 @@ function _ssRender() {
         <div class="lp-title">${esc(game ? game.name : 'Score sheet')}${_ss.sheet.var && String(_ss.key).includes(':') ? `<small class="ss-var">${esc(_ss.sheet.var.replace(/^[^:]*:\s*/, ''))}</small>` : ''}</div>
         <button type="button" class="lp-close" data-ss="close" aria-label="Close">&times;</button>
       </header>
-      <div class="ss-wrap">
+      <div class="ss-wrap${steps ? ' ss-steps' : ''}">
+        ${_ssToolsHtml()}
         ${_ssLiveHtml()}
         ${_ssHow.length ? `<details class="ss-how"><summary>How it scores</summary><ul>${_ssHow.map(b => `<li>${_rulesText(b)}</li>`).join('')}</ul></details>` : ''}
-        <table class="ss-table">
+        ${steps ? (kind === 'rounds' ? _ssRoundHtml() : _ssPlayerHtml()) : `<table class="ss-table">
           <thead><tr><th class="ss-lab ss-corner">${_ss.key === 'rounds' ? 'Points' : ''}</th>${head}</tr></thead>
           <tbody>${body}</tbody>
           <tfoot><tr><th class="ss-lab" scope="row">Total${_ss.pace && _ss.pace.some(Boolean) ? '<small class="ss-pace-h">their average and best</small>' : ''}</th>${names.map((n, i) => `<td class="ss-tot${me(i)}" data-ss-tot="${i}"><b></b><small></small></td>`).join('')}</tr></tfoot>
-        </table>
+        </table>`}
         ${hasOpt ? `<button type="button" class="lp-textbtn ss-opt" data-ss="opt">${_ss.opt ? `Hide the ${optWhat}` : `+ The ${optWhat}`}</button>` : ''}
-        ${_ss.key !== 'rounds' ? '<div class="lp-hint ss-from">The rows of the score sheet you last used for it in BG Stats.</div>' : ''}
+        ${_ss.key !== 'rounds' && !_ss.sheet.own && kind !== 'rounds' ? '<div class="lp-hint ss-from">The rows of the score sheet you last used for it in BG Stats.</div>' : ''}
       </div>
-      <footer class="lp-foot">
-        <button type="button" class="lp-save" data-ss="done">${_ss.join ? 'Done' : 'Done: put the totals in'}</button>
-      </footer>
+      <footer class="lp-foot ss-foot"></footer>
     </div>`;
   _ss.drawn = _ssShape();
   _ssShowTotals();
 }
 // What a redraw depends on (more than the values): a change in it redraws the sheet.
-function _ssShape() { return JSON.stringify([_ss.names, _ss.reps, _ss.opt, _ss.x, _ss.me, !!_ssLive]); }
+function _ssShape() { return JSON.stringify([_ss.names, _ss.reps, _ss.opt, _ss.x, _ss.me, !!_ssLive, _ssView(), _ss.page]); }
+// A name for a narrow column: the first one, with the next one's initial when two share it.
+function _ssShort(n) {
+  const first = (x) => String(x).split(/\s+/)[0];
+  const more = String(n).split(/\s+/)[1];
+  return more && _ss.names.filter(x => first(x) === first(n)).length > 1 ? `${first(n)} ${more[0]}.` : first(n);
+}
+
+// ── The views ──
+// 'rounds': every block is a round (Flip 7, Wizard, Sushi Go!), with at most
+// one more at the end (its Puddings). 'cats': anything else. '': one column.
+const _ssRoundNo = (g) => Number((String(g.h || (g.rows.length === 1 ? g.rows[0].l : '')).match(/^Round (\d+)$/) || [])[1]) || 0;
+function _ssKind() {
+  if (_ss.sheet.shared) return '';
+  const gs = _ssGroups(_ss.sheet, _ss.names.length);
+  const rounds = gs.filter(({ g }) => g.rep != null || _ssRoundNo(g)).length;
+  return (rounds > 1 || gs.some(({ g }) => g.rep != null)) && gs.length - rounds <= 1 ? 'rounds' : 'cats';
+}
+const SS_VIEW_KEY = 'bgl-ss-view';   // { rounds: 'steps' | 'table', cats: … }: this phone's choice
+const SS_SORT_KEY = 'bgl-ss-sort';   // 'seats': the rounds view keeps the order they were added in
+function _ssPref() { try { return JSON.parse(localStorage.getItem(SS_VIEW_KEY) || '{}') || {}; } catch (_) { return {}; } }
+function _ssView() {
+  const kind = _ssKind();
+  if (!kind) return 'table';
+  const pref = _ssPref()[kind];
+  if (pref) return pref;
+  if (kind === 'rounds' || (_ss.join && _ss.me >= 0)) return 'steps';   // a joined phone fills in its own
+  // the table while everyone's column fits across the screen (118px of labels, 62px each)
+  return _ss.names.length * 62 + 118 <= Math.min(window.innerWidth, 560) ? 'table' : 'steps';
+}
+function _ssToolsHtml() {
+  const kind = _ssKind(), view = _ssView();
+  const seg = !kind || _ss.names.length < 2 ? '' : `<div class="ss-seg" role="group" aria-label="How the sheet is laid out">${
+    (kind === 'rounds' ? [['steps', 'Round by round'], ['table', 'Table']] : [['table', 'Table'], ['steps', 'Player by player']])
+      .map(([v, l]) => `<button type="button" data-ss-view="${v}" class="${v === view ? 'on' : ''}" aria-pressed="${v === view}">${l}</button>`).join('')}</div>`;
+  const live = _ss.join || _ssLive || _ss.names.length < 2 ? '' : `<button type="button" class="ss-live-btn" data-ss="live" title="Everyone fills in their own points, on their own phone"><span aria-hidden="true">&#128241;</span> Count together</button>`;
+  return seg || live ? `<div class="ss-tools">${seg}${live}</div>` : '';
+}
+
+// The rounds view's pages: a repeating block's rounds (as many as were
+// opened, or as there are), a "Round N" block each, then what's left.
+function _ssSteps() {
+  const out = [], unit = _ssEnd().unit;
+  for (const { g, gi } of _ssGroups(_ss.sheet, _ss.names.length)) {
+    const rows = g.rows.map((row, ri) => ({ row, ri })).filter(x => _ssShows(x.row));
+    if (!rows.length) continue;
+    if (g.rep != null) {
+      const n = Math.max(1, _ssRoundTotal(g), _ss.reps[gi] || 0, _ssLastFilled(gi));
+      for (let r = 1; r <= n; r++) out.push({ g, gi, r, rows, name: `${unit} ${r}`, tag: String(r) });
+    } else {
+      const no = _ssRoundNo(g);
+      out.push({ g, gi, r: 1, rows, name: no ? `${unit} ${no}` : g.h || rows.map(x => x.row.l).join(', '), tag: no ? String(no) : '&#9733;' });
+    }
+  }
+  return out;
+}
+// A round's points, seat by seat: [{ x, has }].
+function _ssStepPts(st) {
+  return _ss.names.map(n => {
+    let x = 0, has = false;
+    for (const { row, ri } of st.rows) {
+      const val = (_ss.v[_ssCell(st.gi, st.r, ri)] || {})[n];
+      if (val == null || val === '' || val === false) continue;
+      if (row.t !== 'stat') has = true;
+      x += _ssWorth(row, val);
+    }
+    return { x: Math.round(x * 100) / 100, has };
+  });
+}
+// Everyone's total after the first k rounds.
+function _ssAfter(steps, k) {
+  const t = _ss.names.map(() => 0);
+  steps.slice(0, k).forEach(st => _ssStepPts(st).forEach((p, i) => { t[i] += p.x; }));
+  return t.map(x => Math.round(x * 100) / 100);
+}
+const _ssFmt = (x) => String(x).replace('-', '−');
+const _ssAhead = (a, b) => (_ssLowWins() ? a < b : a > b);
+const _ssRanks = (t) => t.map(x => 1 + t.filter(y => _ssAhead(y, x)).length);
+const _ssBySeat = () => { try { return localStorage.getItem(SS_SORT_KEY) === 'seats'; } catch (_) { return false; } };
+// The players in a round's order: best first by what they had when it began,
+// so nobody moves while the round is being typed in. Your own row first on a
+// phone that joined.
+function _ssOrder(steps, k) {
+  const t = _ssAfter(steps, k);
+  const seats = _ss.names.map((_, i) => i);
+  if (k && !_ssBySeat()) seats.sort((a, b) => (_ssAhead(t[a], t[b]) ? -1 : _ssAhead(t[b], t[a]) ? 1 : a - b));
+  if (_ss.join && _ss.me >= 0) seats.sort((a, b) => (b === _ss.me) - (a === _ss.me));
+  return seats;
+}
+// Where the sheet opens: the last round with points in it, or the one just begun.
+function _ssPage(steps) {
+  const max = Math.max(0, steps.length - 1);
+  if (_ss.page == null) {
+    _ss.page = 0;
+    steps.forEach((st, k) => { if (_ssStepPts(st).some(p => p.has) || (st.g.rep != null && st.r === _ss.reps[st.gi])) _ss.page = k; });
+  }
+  return (_ss.page = Math.min(_ss.page, max));
+}
+// The boxes of a round for one player: the block's rows, or a bid and its tricks.
+function _ssFields(st) {
+  const b = SS_BIDS[_ss.bggId], at = (l) => (st.rows.find(x => x.row.l === l) || {}).ri;
+  if (b && at(b.bid) != null && at(b.pts) != null) {
+    return [{ key: _ssCell(st.gi, st.r, at(b.bid)), label: 'Bid', row: { t: 'stat' } }, { key: `${st.gi}.${st.r}.t`, label: 'Tricks won', row: { t: 'stat' } }];
+  }
+  return st.rows.map(({ row, ri }) => ({ key: _ssCell(st.gi, st.r, ri), label: st.rows.length > 1 ? String(row.l).replace(/\{round(Label)?\}/g, st.r) : '', row }));
+}
+// A bid or its tricks typed: the points follow, once both are in.
+function _ssBid(key, i) {
+  const b = SS_BIDS[_ss.bggId];
+  if (!b) return;
+  const [gi, r] = key.split('.').map(Number), n = _ss.names[i];
+  const rows = _ss.sheet.g[gi].rows, bi = rows.findIndex(x => x.l === b.bid), pi = rows.findIndex(x => x.l === b.pts);
+  if (bi < 0 || pi < 0 || (key !== _ssCell(gi, r, bi) && key !== `${gi}.${r}.t`)) return;
+  const bid = (_ss.v[_ssCell(gi, r, bi)] || {})[n], won = (_ss.v[`${gi}.${r}.t`] || {})[n];
+  const pk = _ssCell(gi, r, pi), cell = _ss.v[pk] || (_ss.v[pk] = {});
+  if (bid != null && won != null) cell[n] = String(b.score(_ssNum(bid), _ssNum(won)));
+  else if (key.endsWith('.t')) delete cell[n];   // the tricks taken out again
+  else return;
+  _ssQueue(pk, i);
+}
+function _ssFieldHtml(f, i, lab) {
+  const n = _ss.names[i], esc = _escapeHtml, cell = _ss.v[f.key] || {}, row = f.row;
+  const what = [lab, f.label].filter(Boolean).join(' · ');
+  if (row.t === 'check' || row.t === 'radio' || row.t === 'win') {
+    const on = !!cell[n], other = row.t !== 'check' && !on && Object.keys(cell).find(k => cell[k]);
+    return `<button type="button" class="ss-tick${on ? ' on' : ''}" data-ss-tick="${f.key}" data-p="${i}" aria-pressed="${on}" aria-label="${esc(n)}: ${esc(what || row.l)}">${on ? '&#10003;' : other ? `<span class="ss-has">${esc(_ssShort(other))}</span>` : ''}</button>`;
+  }
+  return `<input class="ss-in" data-ss="${f.key}" data-p="${i}" data-lab="${esc(what)}" value="${esc(cell[n] == null ? '' : cell[n])}" inputmode="decimal" enterkeyhint="next" autocomplete="off" aria-label="${esc(n)}: ${esc(what)}"${row.neg || row.t === 'stat' ? ' data-no-minus' : ''}>`;
+}
+
+// ── A round at a time ──
+function _ssRoundHtml() {
+  const esc = _escapeHtml, steps = _ssSteps(), k = _ssPage(steps), st = steps[k], end = _ssEnd();
+  if (!st) return '';
+  const seats = _ssOrder(steps, k), before = _ssAfter(steps, k), ranks = _ssRanks(before);
+  const was = k > 1 ? _ssRanks(_ssAfter(steps, k - 1)) : null;
+  const fields = _ssFields(st), one = fields.length === 1;
+  const past = steps.slice(0, k).map(_ssStepPts);
+  const low = _ssLowWins();
+  const goal = end.to ? `${end.to} points end it${low ? ', the lowest wins' : ''}` : low ? 'The lowest total wins' : '';
+  const rows = seats.map(i => {
+    const n = _ss.names[i], up = was ? was[i] - ranks[i] : 0;
+    const said = past.map(p => (p[i].has ? _ssFmt(p[i].x) : '–'));
+    return `<li class="ss-row${one ? '' : fields.length === 2 ? ' multi duo' : ' multi'}${_ss.join && i === _ss.me ? ' me' : ''}" data-seat="${i}">
+        <span class="ss-rank">${k ? `<b>${ranks[i]}</b>${up ? `<i class="${up > 0 ? 'up' : 'down'}" title="${up > 0 ? 'Up' : 'Down'} ${Math.abs(up)}">${up > 0 ? '&#9650;' : '&#9660;'}${Math.abs(up)}</i>` : ''}` : ''}</span>
+        <span class="lp-avatar" aria-hidden="true">${avatarInner(n)}</span>
+        <span class="ss-who"><b title="${esc(n)}">${esc(_ssShort(n))}</b><span class="ss-now"><strong data-ss-sum="${i}"></strong><em data-ss-add="${i}"></em></span>${
+          said.length > 1 ? `<small title="Round by round">${said.length > 6 ? '… ' : ''}${said.slice(-6).join(' · ')}</small>` : ''}</span>
+        ${one && end.zero ? `<button type="button" class="ss-zero" data-ss-zero="${fields[0].key}" data-p="${i}" aria-label="${esc(n)}: ${esc(end.zero)}, no points this round">${esc(end.zero)}</button>` : ''}
+        ${one ? _ssFieldHtml(fields[0], i, st.name) : `<span class="ss-fields">${fields.map(f => `<label><span>${f.row.neg ? '<i class="ss-neg">−</i>' : ''}${esc(f.label)}</span>${_ssFieldHtml(f, i, st.name)}</label>`).join('')}</span>`}
+        ${end.to ? `<span class="ss-goal" aria-hidden="true"><i data-ss-goal="${i}"></i></span>` : ''}
+      </li>`;
+  }).join('');
+  return `<div class="ss-stick">
+      <div class="ss-title"><h3>${esc(st.name)}</h3>${steps.length > 1 ? `<div class="ss-rounds" role="group" aria-label="The rounds">${steps.map((x, j) => {
+        const pts = _ssStepPts(x);
+        return `<button type="button" class="${j === k ? 'on' : ''}${pts.some(p => p.has) ? ' in' : ''}" data-ss-go="${j}" aria-label="${esc(x.name)}" aria-current="${j === k}">${x.tag}</button>`;
+      }).join('')}</div>` : ''}</div>
+      ${goal || k ? `<div class="ss-goal-say"><span>${goal}</span>${k ? `<button type="button" class="lp-textbtn" data-ss="sort">${_ssBySeat() ? 'Order: as added' : 'Order: best first'}</button>` : ''}</div>` : ''}
+    </div>
+    <ol class="ss-list">${rows}</ol>`;
+}
+// ── A player at a time ──
+function _ssPlayerHtml() {
+  const esc = _escapeHtml, names = _ss.names;
+  if (_ss.page == null) _ss.page = _ss.join && _ss.me >= 0 ? _ss.me : 0;
+  const i = (_ss.page = Math.min(_ss.page, names.length - 1)), n = names[i];
+  const ownHints = _ss.sheet.g.some(g => g.rows.some(r => r.h));
+  const pace = _ss.pace && _ss.pace[i];
+  let body = '';
+  for (const { g, gi } of _ssGroups(_ss.sheet, names.length)) {
+    if (!g.rows.some(_ssShows)) continue;
+    for (let r = 1; r <= _ssReps(gi, g); r++) {
+      const h = g.rep != null && g.rows.length > 1 ? `Round ${r}` : g.h;
+      body += `<div class="ss-block">${h ? `<div class="ss-block-h">${esc(h)}</div>` : ''}${g.rows.map((row, ri) => {
+        if (!_ssShows(row)) return '';
+        const label = String(row.l).replace(/\{round(Label)?\}/g, r);
+        const hint = row.h || (ownHints ? '' : _ssHint(row.l));
+        const worth = typeof row.v === 'number' ? `${row.neg ? '−' : '+'}${Math.abs(row.v)}` : row.v === 'win' ? 'wins' : row.v === 'lose' || row.v === 'zero' ? 'out' : '';
+        return `<div class="ss-line${row.t === 'stat' ? ' stat' : ''}"><span class="ss-line-l"><b>${row.neg && row.t !== 'check' && row.t !== 'radio' ? '<i class="ss-neg">−</i>' : ''}${esc(label)}${worth ? ` <small>${worth}</small>` : ''}</b>${hint ? `<span class="ss-hint" title="${esc(hint)}">${esc(hint)}</span>` : ''}</span>${
+          _ssFieldHtml({ key: _ssCell(gi, r, ri), label: '', row }, i, label)}</div>`;
+      }).join('')}</div>`;
+    }
+  }
+  return `<div class="ss-stick">
+      <div class="ss-faces" role="group" aria-label="The players">${names.map((x, j) => `<button type="button" class="${j === i ? 'on' : ''}" data-ss-go="${j}" aria-current="${j === i}" title="${esc(x)}"><span class="lp-avatar" aria-hidden="true">${avatarInner(x)}</span><span>${esc(_ssShort(x))}</span><b data-ss-sum="${j}"></b></button>`).join('')}</div>
+      <div class="ss-title"><h3>${esc(n)}</h3><span class="ss-now"><strong data-ss-sum="${i}"></strong></span></div>
+      ${pace ? `<div class="ss-goal-say">Average ${pace.avg}, best ${pace.best}.</div>` : ''}
+    </div>
+    <div class="ss-lines">${body}</div>`;
+}
+
+// ── Under the sheet: where to next ──
+// The way on, big, with the other choice small beside it.
+function _ssFootHtml() {
+  const esc = _escapeHtml;
+  const btn = (attr, text, o = {}) => `<button type="button" class="lp-save" ${attr}${o.off ? ' disabled' : ''}>${text}${o.sub ? `<small>${o.sub}</small>` : ''}</button>`;
+  const small = (attr, text) => `<button type="button" class="ss-second" ${attr}>${text}</button>`;
+  const done = (o) => btn('data-ss="done"', _ss.join ? 'Done' : 'Done: put the totals in', o);
+  if (_ssView() !== 'steps') return done();
+  if (_ssKind() === 'cats') {
+    if (_ss.join) return done();
+    // the next player with nothing yet
+    const { filled } = _ssTotals(_ss.names);
+    const next = _ss.names.map((_, j) => (_ss.page + 1 + j) % _ss.names.length).find(j => j !== _ss.page && !filled[j]);
+    if (next != null) return small('data-ss="done"', 'Finish') + btn(`data-ss-go="${next}"`, `Next: ${esc(_ssShort(_ss.names[next]))}`);
+    return small('data-ss-view="table"', 'Table') + done();
+  }
+  const steps = _ssSteps(), k = _ssPage(steps), st = steps[k];
+  if (!st) return done();
+  let last = k;
+  steps.forEach((x, j) => { if (j > k && _ssStepPts(x).some(p => p.has)) last = j; });
+  if (last > k) return btn(`data-ss-go="${last}"`, `Back to ${esc(steps[last].name)}`);   // an earlier round, being put right
+  const pts = _ssStepPts(st), any = pts.some(p => p.has), blank = _ss.names.filter((_, i) => !pts[i].has);
+  const sub = any && blank.length ? `${blank.length > 2 ? `${blank.length} players` : blank.map(n => esc(_ssShort(n))).join(' and ')} left blank: counted as 0` : '';
+  const ahead = k < steps.length - 1;
+  const on = ahead ? [`data-ss-go="${k + 1}"`, `Next: ${esc(steps[k + 1].name)}`]
+    : st.g.rep != null && (st.g.rep === 0 || st.r < st.g.rep) ? ['data-ss="more"', `Next: ${esc(_ssEnd().unit)} ${st.r + 1}`] : null;
+  if (_ss.join) return small('data-ss="done"', 'Close') + (on ? btn(...on) : '');
+  const t = _ssAfter(steps, k + 1), low = _ssLowWins(), to = _ssEnd().to, total = _ssRoundTotal(st.g);
+  if (any && ((to && t.some(x => x >= to)) || (!ahead && (!on || (total && st.r >= total))))) {   // that was the end
+    const best = (low ? Math.min : Math.max)(...t), who = _ss.names.filter((_, i) => t[i] === best);
+    const says = who.length === 1 ? `${esc(_ssShort(who[0]))} wins with ${_ssFmt(best)}` : `a tie at ${_ssFmt(best)}`;
+    return (on ? small(on[0], 'Play on') : '') + (sub ? done({ sub }) : btn('data-ss="done"', `Done: ${says}`));
+  }
+  // (a round just begun waits for its points: no big "Done" to tap by mistake)
+  return (any || k ? small('data-ss="done"', 'Finish') : '') + btn(on[0], on[1], { off: !any, sub });
+}
+// To another round or player; the rows glide from where they were to where
+// they stand now, so you can follow each one.
+function _ssGo(page) {
+  const ov = document.getElementById('ss-overlay');
+  const from = new Map([...ov.querySelectorAll('.ss-row')].map(r => [r.dataset.seat, r.getBoundingClientRect().top]));
+  if (document.activeElement && ov.contains(document.activeElement)) document.activeElement.blur();
+  _ss.page = page;
+  _ssRender();
+  _ssDraftSave();
+  const wrap = ov.querySelector('.ss-wrap'), stick = ov.querySelector('.ss-stick');
+  // the top of the list, with the tools above it scrolled away: more players in sight
+  if (wrap && stick) wrap.scrollTop = stick.getBoundingClientRect().top - wrap.getBoundingClientRect().top + wrap.scrollTop;
+  const on = ov.querySelector('.ss-rounds .on, .ss-faces .on');
+  if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.offsetLeft - on.parentElement.clientWidth / 2 + on.offsetWidth / 2;
+  if (!from.size || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  ov.querySelectorAll('.ss-row').forEach(r => {
+    const was = from.get(r.dataset.seat), d = was == null ? 0 : was - r.getBoundingClientRect().top;
+    if (Math.abs(d) > 2 && r.animate) r.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  });
+}
+// The numbers on the rounds and players views, as they're typed.
+function _ssShowSteps(tot, lost) {
+  const ov = document.getElementById('ss-overlay');
+  if (!ov) return;
+  const foot = ov.querySelector('.ss-foot');
+  if (foot) { const h = _ssFootHtml(); if (foot._h !== h) { foot.innerHTML = h; foot._h = h; } }
+  if (_ssView() !== 'steps') return;
+  let sums = tot, add = null;
+  if (_ssKind() === 'rounds') {
+    const steps = _ssSteps(), k = _ssPage(steps);
+    if (!steps[k]) return;
+    add = _ssStepPts(steps[k]);
+    sums = _ssAfter(steps, k + 1);   // as it stood after the round on screen
+    ov.querySelectorAll('[data-ss-add]').forEach(e => { const p = add[Number(e.dataset.ssAdd)]; e.textContent = !p.has || !k ? '' : p.x < 0 ? _ssFmt(p.x) : `+${p.x}`; e.classList.toggle('minus', p.x < 0); });
+    const to = _ssEnd().to;
+    ov.querySelectorAll('[data-ss-goal]').forEach(e => { const x = sums[Number(e.dataset.ssGoal)]; e.style.width = `${Math.max(0, Math.min(100, (x / to) * 100))}%`; e.classList.toggle('full', x >= to); });
+    ov.querySelectorAll('[data-ss-zero]').forEach(b => { const v = (_ss.v[b.dataset.ssZero] || {})[_ss.names[Number(b.dataset.p)]]; b.classList.toggle('on', v === '0'); b.setAttribute('aria-pressed', String(v === '0')); });
+  }
+  const live = sums.filter((_, i) => !lost[i]);
+  const best = (_ssLowWins() ? Math.min : Math.max)(...live), any = sums.some(x => x);
+  ov.querySelectorAll('[data-ss-sum]').forEach(e => { const i = Number(e.dataset.ssSum); e.textContent = _ssFmt(sums[i]); e.classList.toggle('best', any && !lost[i] && sums[i] === best); });
+}
 function _ssShowTotals() {
   const names = _ss.names;
   const { tot, won, lost, filled } = _ssTotals(names);
@@ -324,6 +693,7 @@ function _ssShowTotals() {
     td.classList.toggle('pb', beat);
     td.querySelector('small').innerHTML = !pace ? '' : beat ? 'new best!' : `avg ${pace.avg}<br>best ${pace.best}`;
   });
+  _ssShowSteps(tot, lost);
 }
 
 function _ssInput(e) {
@@ -332,31 +702,78 @@ function _ssInput(e) {
   const i = Number(inp.dataset.p);
   const n = _ss.names[i];
   const cell = _ss.v[inp.dataset.ss] || (_ss.v[inp.dataset.ss] = {});
-  const v = inp.value.trim().slice(0, 8);
+  const v = inp.value.trim().slice(0, 20);
   if (v) cell[n] = v; else delete cell[n];
+  _ssBid(inp.dataset.ss, i);
   _ssShowTotals();
   _ssQueue(inp.dataset.ss, i);
+  _ssDraftSave();
+}
+// The box after this one: down the player's column in the table (one player's
+// points, row after row), down the page in the other views; in a round, the
+// next one still empty (whoever's a Bust already is passed over).
+function _ssNextBox(el) {
+  const ov = document.getElementById('ss-overlay');
+  const all = [...ov.querySelectorAll(el.closest('.ss-table') ? `.ss-in[data-p="${el.dataset.p}"]` : '.ss-in')];
+  const rest = all.slice(all.indexOf(el) + 1);
+  return (el.closest('.ss-list') ? rest.find(x => !x.value.trim()) : rest[0]) || null;
 }
 function _ssClick(e) {
   const ov = document.getElementById('ss-overlay');
   if (e.target === ov) { _ssClose(); return; }
-  const b = e.target.closest('[data-ss], [data-ss-tick], [data-ss-more], [data-ss-less], [data-ss-me]');
-  if (!b) return;
+  const b = e.target.closest('[data-ss], [data-ss-tick], [data-ss-more], [data-ss-less], [data-ss-me], [data-ss-go], [data-ss-view], [data-ss-zero]');
+  if (!b) {   // anywhere on a player's row: their box
+    const row = e.target.closest('.ss-row:not(.multi), .ss-line');
+    const box = row && !e.target.closest('label') && row.querySelector('.ss-in');
+    if (box) box.focus();
+    return;
+  }
+  if (b.dataset.ssGo != null) { _ssGo(Number(b.dataset.ssGo)); return; }
+  if (b.dataset.ssView) {
+    try { localStorage.setItem(SS_VIEW_KEY, JSON.stringify({ ..._ssPref(), [_ssKind()]: b.dataset.ssView })); } catch (_) {}
+    _ssRender();
+    ov.querySelector('.ss-wrap').scrollTop = 0;
+    if (_ssLive && _ssLive.host) _ssLiveQr();
+    return;
+  }
+  if (b.dataset.ssZero) {   // a one-tap 0 (Flip 7's Bust); again takes it back
+    const key = b.dataset.ssZero, i = Number(b.dataset.p), n = _ss.names[i];
+    const cell = _ss.v[key] || (_ss.v[key] = {});
+    if (cell[n] === '0') delete cell[n]; else cell[n] = '0';
+    const box = b.closest('.ss-row').querySelector('.ss-in');
+    if (box) box.value = cell[n] || '';
+    _ssShowTotals();
+    _ssQueue(key, i);
+    _ssDraftSave();
+    return;
+  }
   const what = b.dataset.ss;
   if (what === 'close') { _ssClose(); return; }
   if (what === 'opt') { _ss.opt = !_ss.opt; _ssRender(); return; }
   if (what === 'done') { if (_ss.join) _ssClose(); else _ssDone(); return; }
+  if (what === 'more') {   // the next round
+    const steps = _ssSteps(), st = steps[_ssPage(steps)];
+    _ss.reps[st.gi] = st.r + 1;
+    _ssPushReps(st.gi);
+    _ssGo(_ss.page + 1);
+    return;
+  }
+  if (what === 'sort') {
+    try { if (_ssBySeat()) localStorage.removeItem(SS_SORT_KEY); else localStorage.setItem(SS_SORT_KEY, 'seats'); } catch (_) {}
+    _ssGo(_ss.page);
+    return;
+  }
   if (what === 'live') { _ssLiveStart(); return; }
   if (what === 'livestop') { _ssLiveStop(true); _ssRender(); return; }
   if (what === 'livelink') { _ssLiveShare(b); return; }
-  if (b.dataset.ssMe != null) { _ss.me = Number(b.dataset.ssMe); _ssRender(); _ssShowMine(); return; }
+  if (b.dataset.ssMe != null) { _ss.me = Number(b.dataset.ssMe); if (_ssKind() === 'cats') _ss.page = _ss.me; _ssRender(); _ssShowMine(); return; }
   if (b.dataset.ssMore != null || b.dataset.ssLess != null) {
     const gi = Number(b.dataset.ssMore != null ? b.dataset.ssMore : b.dataset.ssLess);
     const g = _ss.sheet.g[gi];
     const reps = _ssReps(gi, g);
     const before = JSON.stringify(_ss.v);
     _ss.reps[gi] = b.dataset.ssMore != null ? reps + 1 : Math.max(g.min || 1, reps - 1);
-    if (b.dataset.ssLess != null) g.rows.forEach((_, ri) => delete _ss.v[_ssCell(gi, reps, ri)]);
+    if (b.dataset.ssLess != null) for (const key of Object.keys(_ss.v)) if (key.startsWith(`${gi}.${reps}.`)) delete _ss.v[key];
     _ssPushDiff(before);
     _ssPushReps(gi);
     const keep = ov.querySelector('.ss-wrap').scrollTop;
@@ -383,6 +800,7 @@ function _ssClick(e) {
     const fresh = _ss.v[key] || (_ss.v[key] = {});
     if (on) fresh[n] = true; else delete fresh[n];
     _ssPushDiff(before);
+    _ssDraftSave();
     const keep = ov.querySelector('.ss-wrap').scrollTop;
     _ssRender();
     ov.querySelector('.ss-wrap').scrollTop = keep;
@@ -441,13 +859,10 @@ function _ssLiveHtml() {
     const esc = _escapeHtml;
     const ended = _ssLive && _ssLive.ended;
     return `<div class="ss-live-note">${ended ? 'Counting is over: the totals are in on the phone that logs the play.'
-      : `Fill in your column: it shows up on ${esc(_ss.host || 'the')}${_ss.host ? '&rsquo;s' : ''} phone as you type.`}</div>
+      : `Fill in your points: they show up on ${esc(_ss.host || 'the')}${_ss.host ? '&rsquo;s' : ''} phone as you type.`}</div>
       ${!ended && _ss.me < 0 ? `<div class="ss-me"><span>Which one are you?</span>${_ss.names.map((n, i) => `<button type="button" class="lp-who-chip" data-ss-me="${i}"><span class="lp-avatar" aria-hidden="true">${avatarInner(n)}</span><span>${esc(n)}</span></button>`).join('')}</div>` : ''}`;
   }
-  if (!_ssLive) {
-    return `<button type="button" class="ss-live-btn" data-ss="live"><span aria-hidden="true">&#128241;</span> Count together
-      <small>everyone fills in their own column, on their own phone</small></button>`;
-  }
+  if (!_ssLive) return '';   // its button is among the tools (_ssToolsHtml)
   return `<details class="ss-live-on" open>
       <summary>Counting together <small>others: scan this or open the link</small></summary>
       <div class="ss-qr" data-ss-qr>Making the QR code…</div>
@@ -604,6 +1019,8 @@ function _ssApplyRemote() {
     _ss.x = (Array.isArray(d.x) ? d.x : Object.values(d.x || {})).map(Number);
     _ss.opt = !!d.o;
   }
+  // on the last round, and another begins on another phone: on to it
+  const at = _ss.page != null && _ssKind() === 'rounds' ? _ssSteps().length : 0;
   const typing = document.activeElement && document.activeElement.matches && document.activeElement.matches('#ss-overlay .ss-in') ? document.activeElement : null;
   const keep = typing ? { key: typing.dataset.ss, n: _ss.names[Number(typing.dataset.p)], v: (_ss.v[typing.dataset.ss] || {})[_ss.names[Number(typing.dataset.p)]] } : null;
   const v = {};
@@ -626,7 +1043,9 @@ function _ssApplyRemote() {
   for (const rk in d.r || {}) reps[Number(rk.slice(1))] = Number(d.r[rk]);
   _ss.reps = reps;
   if (!_ss.join && typeof _lp !== 'undefined' && _lp && _lp.ss === _ss) _lp.ss.v = v;
+  if (at && !typing && _ss.page === at - 1 && _ssSteps().length > at) _ss.page = _ssSteps().length - 1;
   _ssDraw(false);
+  _ssDraftSave();
 }
 // Redraw only what changed: values in place (never the field being typed in), the whole sheet when its shape did.
 function _ssDraw(full) {
@@ -690,7 +1109,7 @@ async function scoreSheetJoin(code) {
 // ── Saving and loading it with the play ──
 // Packed by seat: { k: game id or 'rounds', o: 1 (expansion rows), r: {gi: rounds},
 // v: {cell: [seat 0's value, …]} }. Nothing when the sheet is empty or too long.
-function scoreSheetPack() {
+function scoreSheetPack(draft) {
   const s = _lp.ss;
   if (!s) return '';
   const names = _ssNamesFor(s.sheet, _lp.sc.map(p => p.n));
@@ -700,8 +1119,11 @@ function scoreSheetPack() {
     if (row.some(x => x != null)) v[key] = row;
   }
   if (!Object.keys(v).length) return '';
-  const out = JSON.stringify({ k: s.key, o: s.opt ? 1 : 0, r: s.reps, v });
-  return out.length <= SS_MAX ? out : '';
+  // the rounds played: up to the last one with anything in it
+  const r = {};
+  s.sheet.g.forEach((g, gi) => { const n = g.rep == null ? 0 : _ssLastFilled(gi, v); if (n) r[gi] = n; });
+  const out = JSON.stringify({ k: s.key, o: s.opt ? 1 : 0, r: draft ? s.reps : r, v });
+  return draft || out.length <= SS_MAX ? out : '';
 }
 function scoreSheetUnpack(str, sc) {
   try {
@@ -743,6 +1165,54 @@ function scoreSheetBreakdown(str, sc) {
   }
   return Object.keys(out).length ? out : null;
 }
+
+// ── A sheet left unfinished ──
+// A round at a time, the sheet's open for as long as the game: should the
+// phone drop the app meanwhile, the play with its points is still there. Kept
+// on this phone as it's typed, offered at the top of the next Log a play
+// (js/log-play.js) for half a day, and gone once a play is saved from it.
+const SS_DRAFT_KEY = 'bgl-ss-draft';
+let _ssDraftT = null;
+function _ssDraftSave() {
+  if (!_ss || _ss.join || typeof _lp === 'undefined' || !_lp || _lp.id || _lp.ss !== _ss) return;
+  clearTimeout(_ssDraftT);
+  const lp = _lp;
+  _ssDraftT = setTimeout(() => {
+    if (_lp !== lp) return;
+    const ss = scoreSheetPack(true), at = (id, k) => { const e = document.getElementById(id); return e ? e.value : lp[k]; };
+    try {
+      if (!ss) { localStorage.removeItem(SS_DRAFT_KEY); return; }
+      localStorage.setItem(SS_DRAFT_KEY, JSON.stringify({ at: Date.now(), ss, page: _ss ? _ss.page : null, lp: {
+        bggId: lp.bggId, date: at('lp-date', 'date'), time: lp.time, d: lp.d, lenSet: lp.lenSet, l: at('lp-l', 'l'), b: at('lp-b', 'b'), c: at('lp-c', 'c'),
+        sc: lp.sc, roles: lp.roles, teams: lp.teams, x: lp.x, pick: lp.pick, tab: lp.tab } }));
+    } catch (_) { /* no room: the sheet on screen is still fine */ }
+  }, 300);
+}
+function scoreSheetDraftClear() {
+  clearTimeout(_ssDraftT);
+  try { localStorage.removeItem(SS_DRAFT_KEY); } catch (_) {}
+}
+// What's waiting: { game, names, what: 'round 5' | '', draft }, or null.
+function scoreSheetDraft() {
+  try {
+    const d = JSON.parse(localStorage.getItem(SS_DRAFT_KEY) || 'null');
+    if (!d || !d.lp || !Array.isArray(d.lp.sc) || !(Date.now() - d.at < SS_LIVE_AGE)) return null;
+    const game = findGameByBggId(d.lp.bggId), s = scoreSheetUnpack(d.ss, d.lp.sc);
+    if (!game || !s) return null;
+    const rounds = Math.max(0, ...s.sheet.g.map((g, gi) => (g.rep != null || _ssRoundNo(g) ? (g.rep != null ? _ssLastFilled(gi, s.v) : Object.keys(s.v).some(k => k.startsWith(`${gi}.`)) ? _ssRoundNo(g) : 0) : 0)));
+    return { game, names: d.lp.sc.map(p => p.n), what: rounds ? `round ${rounds}` : '', draft: d };
+  } catch (_) { return null; }
+}
+// Back to it: Log a play as it was, the sheet open where it stopped.
+function scoreSheetResume() {
+  const w = scoreSheetDraft();
+  if (!w || (typeof acctMe === 'function' && !acctMe())) return;
+  const d = w.draft;
+  _lp = { id: null, gameWon: false, ...d.lp, ss: scoreSheetUnpack(d.ss, d.lp.sc) };
+  _lp.ss.page = d.page;
+  _lpShow();
+  scoreSheetOpen();
+}
 // Whether a sheet has anything in it (for the button's wording).
 function scoreSheetFilled() {
   return !!(_lp.ss && Object.values(_lp.ss.v).some(c => Object.keys(c).length));
@@ -758,13 +1228,13 @@ function scoreSheetFilled() {
 // its names row (sticky) stays in sight.
 (function ssKeyboardBar() {
   const SEL = '.ss-in, .lp-score';
-  let bar = null, who = null, key = null, target = null;
+  let bar = null, who = null, key = null, on = null, target = null;
   const touch = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   function label(t) {
     if (t.matches('.ss-in')) {
       const name = (typeof _ss !== 'undefined' && _ss && _ss.names) ? _ss.names[Number(t.dataset.p)] : '';
       const th = t.closest('tr') && t.closest('tr').querySelector('.ss-lab');
-      let row = '';
+      let row = t.dataset.lab || '';
       if (th) { const c = th.cloneNode(true); c.querySelectorAll('.ss-hint, small').forEach(x => x.remove()); row = c.textContent.replace(/\s+/g, ' ').trim(); }
       return [name, row].filter(Boolean);
     }
@@ -797,7 +1267,7 @@ function scoreSheetFilled() {
     const wrap = t.closest('.ss-wrap');
     if (!wrap) return;
     const w = wrap.getBoundingClientRect(), r = t.getBoundingClientRect();
-    const head = wrap.querySelector('thead'), foot = wrap.querySelector('tfoot');
+    const head = wrap.querySelector('thead, .ss-stick'), foot = wrap.querySelector('tfoot');
     const top = w.top + (head ? head.getBoundingClientRect().height : 0) + 6;
     const bottom = w.bottom - (foot ? foot.getBoundingClientRect().height : 0) - 6;
     if (r.top < top) wrap.scrollTop -= top - r.top;
@@ -821,15 +1291,23 @@ function scoreSheetFilled() {
       if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight) { el.scrollTop += r.bottom - limit; return; }
     }
   }
+  // the box after this one: phones' number pads don't all have a Next key
+  function after(t) {
+    if (t.matches('.ss-in')) return _ssNextBox(t);
+    const all = [...document.querySelectorAll('.lp-score')];
+    return all[all.indexOf(t) + 1] || null;
+  }
   function hide() { target = null; if (bar) bar.hidden = true; fit(); }
   function show(t) {
     target = t;
     if (!bar) {
       bar = document.createElement('div');
       bar.className = 'ss-kbar';
-      bar.innerHTML = '<span class="ss-kbar-who"></span><button type="button" class="ss-minus" aria-label="Minus: turn the number round">− / +</button>';
+      bar.innerHTML = '<span class="ss-kbar-who"></span><button type="button" class="ss-minus" aria-label="Minus: turn the number round">− / +</button><button type="button" class="ss-next"></button>';
       who = bar.querySelector('.ss-kbar-who');
       key = bar.querySelector('.ss-minus');
+      on = bar.querySelector('.ss-next');
+      on.addEventListener('click', () => { const n = target && after(target); if (n) n.focus(); else if (target) target.blur(); });
       // keep the field (and the keyboard): a tap on the bar mustn't take the focus
       bar.addEventListener('pointerdown', (e) => e.preventDefault());
       bar.addEventListener('mousedown', (e) => e.preventDefault());
@@ -847,6 +1325,7 @@ function scoreSheetFilled() {
     const [name, row] = label(t);
     who.innerHTML = `<b>${_escapeHtml(name || '')}</b>${row ? ` <span>${_escapeHtml(row)}</span>` : ''}`;
     key.hidden = t.hasAttribute('data-no-minus');
+    on.textContent = after(t) ? 'Next' : 'Done';
     bar.hidden = false;
     place();
     // the box itself in sight, now the sheet is shorter

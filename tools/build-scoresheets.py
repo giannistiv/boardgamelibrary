@@ -58,6 +58,14 @@ def sheet_of(ss, heads=False):
         if not rows:
             continue
         o = {'rows': rows, 'tid': g.get('templateId', '1'), 'mr': g.get('maxRepeat', -1)}
+        # a block for one map or expansion (Ticket to Ride: USA 1910, Asia…): its
+        # rows show with that expansion only, under its name
+        if g.get('showWithExpansions'):
+            for r in rows:
+                r['opt'] = 1
+                r.setdefault('x', g['showWithExpansions'])
+            if (g.get('label') or '').strip():
+                o['h'] = g['label'].strip()
         if heads and (g.get('label') or '').strip():
             o['h'] = g['label'].strip()   # "Missions", "Plants": a variant sheet's blocks keep their names
         # BG Stats' maxRepeat: -1 a block once, 0 rounds without end, N up to N rounds
@@ -78,7 +86,8 @@ def sheet_of(ss, heads=False):
     # the same rows in block after block (Sushi Go!'s three rounds): number them
     same = {}
     for g in out:
-        same.setdefault(tuple(r['l'] for r in g['rows']), []).append(g)
+        if not g.get('h'):
+            same.setdefault(tuple(r['l'] for r in g['rows']), []).append(g)
     for blocks in same.values():
         if len(blocks) > 1 and len(blocks[0]['rows']) > 1:
             for i, g in enumerate(blocks):
@@ -123,6 +132,23 @@ OWN = {
     ], 'own': 1, 'shared': 1}),
 }
 
+
+# Sheets of our own in place of BG Stats' one: Mage Knight's there is a plain
+# sheet of rounds, but it's scored once, at the end (the user, 24 Dec 2026:
+# "check other games too"): Fame, then the Standard Achievements, each with 3
+# more for the most (1 if tied), and what the scenario adds.
+OVER = {
+    96848: ('Mage Knight Board Game', {'g': [{'rows': [
+        {'l': 'Fame track'},
+        {'l': 'Greatest Knowledge', 'h': '2 per Spell, 1 per Advanced Action; most: +3'},
+        {'l': 'Greatest Loot', 'h': '2 per Artifact, 1 per 2 crystals; most: +3'},
+        {'l': 'Greatest Leader', 'h': 'the levels of your Units, wounded ones half; most: +3'},
+        {'l': 'Greatest Conqueror', 'h': '2 per Shield on a keep, mage tower or monastery; most: +3'},
+        {'l': 'Greatest Adventurer', 'h': '2 per Shield on an adventure site; most: +3'},
+        {'l': 'Greatest Beating', 'h': '2 per Wound in your deck; most: 3 more', 'neg': 1},
+        {'l': 'Cities and the scenario', 'h': 'what the scenario gives'},
+    ]}], 'own': 1}),
+}
 
 # A game whose BG Stats sheet depends on the scenario (Welcome to the Moon's
 # 8 Adventures, a sheet each) keeps every one, by variant id, in
@@ -177,7 +203,9 @@ def main():
                 best[bgg] = (when, game.get('name', ''), sheet, ss.get('variantLabel'),
                              'rounds' if ss.get('rounds') else 'groups', ss.get('variantId'))
     lines = []
-    for bgg, (name, entry) in OWN.items():
+    for bgg in OVER:
+        best.pop(bgg, None)
+    for bgg, (name, entry) in {**OWN, **OVER}.items():
         if bgg not in best:
             lines.append(f'  {bgg}: {json.dumps(entry, ensure_ascii=False, separators=(",", ":"))},   // {name} (our own)')
     for bgg in sorted(best, key=lambda k: best[k][1].lower()):

@@ -415,6 +415,21 @@ function _lpEl() {
   return ov;
 }
 
+// A score sheet left unfinished (js/score-sheet.js), at the top of a new log.
+function _lpDraftHtml() {
+  const w = !_lp.id && !_lp.ss && typeof scoreSheetDraft === 'function' ? scoreSheetDraft() : null;
+  if (!w || (_lp.bggId && _lp.bggId !== w.draft.lp.bggId)) return '';
+  const esc = _escapeHtml, id = w.draft.lp.bggId, names = w.names.filter(n => n !== _navPlayer());
+  return `<section class="lp-part" id="lp-draft">
+          <h3 class="lp-h">Not saved yet</h3>
+          <button type="button" class="lp-gpick lp-draft" data-lp="draft">
+            <img class="lp-gcover" src="images/${id}.jpg" alt="" onerror="__imgFallback(this, ${id})">
+            <span class="lp-gname"><b>${esc(w.game.name)}</b><span>The score sheet you started${w.what ? `, ${w.what}` : ''}${names.length ? ` &middot; with ${esc(names.slice(0, 3).join(', '))}${names.length > 3 ? ` +${names.length - 3}` : ''}` : ''}</span></span>
+            <span class="lp-again-ico" aria-hidden="true">&rsaquo;</span>
+          </button>
+          <button type="button" class="lp-textbtn" data-lp="undraft">Throw it away</button>
+        </section>`;
+}
 function _lpShow() {
   const ov = _lpEl();
   const esc = _escapeHtml;
@@ -425,6 +440,7 @@ function _lpShow() {
         <button type="button" class="lp-close" data-lp="close" aria-label="Close">&times;</button>
       </header>
       <div class="lp-body">
+        ${_lpDraftHtml()}
         ${!_lp.id && !_lp.bggId && _lpRecentCombos().length ? `<section class="lp-part">
           <h3 class="lp-h">Play it again</h3>
           <div class="lp-again-list">${_lpRecentCombos().map(m => {
@@ -982,7 +998,7 @@ function _lpAutoWinner() {
   const g = findGameByBggId(_lp.bggId);
   if (g && isCoop(g)) return;
   const seats = _lp.sc.map((p, i) => ({ i, v: isNoResultSeat(p) ? null : _recScore(p.s) })).filter(x => x.v !== null);
-  const low = typeof _recLowBest === 'function' && _recLowBest(PLAY_HISTORY[_lp.bggId] || [], false);
+  const low = typeof ssLowWins === 'function' && ssLowWins(_lp.bggId);
   const best = seats.length >= 2 ? (low ? Math.min : Math.max)(...seats.map(x => x.v)) : null;
   const win = new Set(seats.filter(x => x.v === best).map(x => x.i));
   if (_lp.teams) {   // a team wins together
@@ -1072,6 +1088,8 @@ async function _lpClick(e) {
   }
   if (what === 'addp') { _lpAddPlayer(); return; }
   if (what === 'sheet') { _lpSyncPlayers(); scoreSheetOpen(); return; }
+  if (what === 'draft') { scoreSheetResume(); return; }
+  if (what === 'undraft') { scoreSheetDraftClear(); const d = document.getElementById('lp-draft'); if (d) d.remove(); return; }
   if (what === 'allwon' || what === 'alllost') {
     _lpSyncPlayers();
     _lp.winSet = true;
@@ -1169,6 +1187,7 @@ async function _lpSave() {
     _sortPlayHistory();
     const moments = _lp.id ? [] : _lpMoments(id, rec);
     const after = _lp.id ? null : _lp.after;   // logPlayWith's caller, told about a new play
+    if (!_lp.id && _lp.ss && typeof scoreSheetDraftClear === 'function') scoreSheetDraftClear();
     // the others in it hear about it (js/notify.js), with what it did
     if (!_lp.id && typeof notifyPlayLogged === 'function') notifyPlayLogged(id, (findGameByBggId(rec.bggId) || {}).name || '', moments[0] && moments[0].text);
     _lpClose();
@@ -1239,6 +1258,7 @@ function _lpOffline(err) {
 }
 function _lpKeep(rec, id, game, quiet) {
   const key = id || `local-${Date.now()}`;
+  if (rec.ss && typeof scoreSheetDraftClear === 'function') scoreSheetDraftClear();   // it's in the play now
   _lpQueueSave(_lpQueue().filter(x => x.key !== key).concat([{ key, put: !!id && !id.startsWith('local-'), rec, game: game || null }]));
   manualPlaysCache[key] = { ...rec, pending: true };
   _lpMerge(key, manualPlaysCache[key]);
