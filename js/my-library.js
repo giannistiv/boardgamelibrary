@@ -5,7 +5,10 @@
 // Library shows the list as a shelf of its own (shell.js, owner 'mine'),
 // next to the shelves of the people whose friend they are.
 
-let _myLib = null;        // bggId → when it was added, for the signed-in person (null: nobody)
+// at below zero: a game they said they don't have any more, on that day (it
+// may still be on their BGG collection, or on the shelf the site keeps).
+
+let _myLib = null;        // bggId → when it was added (or, below zero, when it went), for the signed-in person (null: nobody)
 let _myLibUid = null;
 
 // Signed in with a list of their own (Στιβ and Δημητρης have their shelves instead).
@@ -98,8 +101,98 @@ async function myBggRatings(user) {
   return keys.length;
 }
 function myLibSynced(bggId) { return !!_myBggGames()[Number(bggId)]; }
-function myLibHas(bggId) { return !!(_myLib && _myLib[Number(bggId)]) || myLibSynced(bggId); }
-function myLibIds() { return [...new Set([...Object.keys(_myLib || {}), ...Object.keys(_myBggGames())].map(Number))]; }
+const _myMark = (bggId) => (_myLib && _myLib[Number(bggId)]) || 0;
+function myLibHas(bggId) { const m = _myMark(bggId); return m > 0 || (m >= 0 && myLibSynced(bggId)); }
+function myLibIds() { return [...new Set([...Object.keys(_myLib || {}), ...Object.keys(_myBggGames())].map(Number))].filter(myLibHas); }
+
+// ── Do I own it? ──
+// (the user, 24 Dec 2026: "Do I own a game? Does it appear to my library? Can
+// you change the ownership status from the app") Every game page says so, and
+// changes it, for everyone. Στιβ's shelf (GAMES) and Δημητρης's (his BGG
+// collection) are the site's own lists: a change shows at once here, and the
+// 6-hourly sync (tools/sync-collections.py) makes Στιβ's stick for good.
+const _ownWho = () => (typeof _libOwner === 'function' ? _libOwner() : 'mine');
+// The marks count while the person on screen is the one signed in.
+function _ownMine() {
+  const a = typeof acctMe === 'function' ? acctMe() : null;
+  return !!(a && typeof _navPlayer === 'function' && (typeof _acctDisplay === 'function' ? _acctDisplay(a.player) : a.player) === _navPlayer());
+}
+function _ownBase(id) {   // on the list the site keeps for them
+  id = Number(id);
+  const who = _ownWho();
+  if (who === 'stiv') return GAMES.some(g => g.bggId === id && !g.pendingArrival);
+  if (who === 'dimitris') return typeof DIMITRIS_GAMES !== 'undefined' && !!DIMITRIS_GAMES[id];
+  return myLibSynced(id);
+}
+// → { own, sold }
+function ownState(id) {
+  const mark = _ownMine() ? _myMark(id) : 0;
+  if (mark < 0) return { own: false, sold: true };
+  return { own: mark > 0 || _ownBase(id) || (_ownWho() === 'stiv' && GAMES.some(g => g.bggId === Number(id))), sold: false };
+}
+// A shelf with those marks in it (js/shell.js, _libGames).
+function ownShelf(list) {
+  if (!_ownMine() || !_myLib) return list;
+  const gone = Object.keys(_myLib).filter(id => _myLib[id] < 0).map(Number);
+  const out = gone.length ? list.filter(g => !gone.includes(g.bggId)) : list;
+  if (_ownWho() !== 'dimitris') return out;   // (Στιβ's additions are put in GAMES: _ownToShelf)
+  const more = Object.keys(_myLib).filter(id => _myLib[id] > 0 && !out.some(g => g.bggId === Number(id))).map(Number);
+  return more.length ? [...out, ..._ownEntries(more)].sort((a, b) => a.name.localeCompare(b.name)) : out;
+}
+// Στιβ's own additions the sync hasn't brought yet: on the shelf as new
+// arrivals (as "It arrived" does, js/backing.js), whichever phone he's on.
+async function _ownToShelf() {
+  if (_ownWho() !== 'stiv' || !_ownMine() || typeof _bkShelfEntry !== 'function') return;
+  let added = false;
+  for (const id in _myLib || {}) {
+    if (!(_myLib[id] > 0) || GAMES.some(g => g.bggId === Number(id))) continue;
+    const e = await _bkShelfEntry(Number(id), findGameByBggId(id) || {});
+    if (!GAMES.some(g => g.bggId === Number(id))) { GAMES.push(e); added = true; }
+  }
+  if (added && typeof _libRedraw === 'function') _libRedraw();
+}
+async function ownSet(id, on) {
+  id = Number(id);
+  const a = acctMe();
+  if (!a || !(id > 0)) return;
+  if (on) await ensureKnownGame(id, findGameByBggId(id) || {});
+  // on the site's own list already: no mark needed; off a list it was only put on by hand: gone without a trace
+  const at = on ? (_ownBase(id) ? 0 : Date.now()) : _ownBase(id) ? -Date.now() : 0;
+  if (at) await acctWrite(`libraries/${a.uid}/${id}`, 'PUT', { at });
+  else if (_myMark(id)) await acctWrite(`libraries/${a.uid}/${id}`, 'DELETE');
+  _myLib = _myLib || {};
+  if (at) _myLib[id] = at; else delete _myLib[id];
+  _myLibStore(a.uid, _myLib);
+  _myShelf.cache = null;
+  if (_ownWho() === 'stiv') {
+    if (on) await _ownToShelf();
+    else { const i = GAMES.findIndex(g => g.bggId === id && g.pendingArrival); if (i >= 0) GAMES.splice(i, 1); }
+  }
+  if (typeof _libRedraw === 'function') _libRedraw();
+  _myLibRedraw();
+}
+// What BGG lists as theirs, read when it's needed (BGG only lets the site
+// read it: changing it is done on BGG's own page).
+const OWN_BGG_KEY = 'bgl-own-bgg';
+function _ownBggUser() { const p = typeof _navPlayer === 'function' ? _navPlayer() : ''; return myBggUser() || (typeof BGG_USERS !== 'undefined' && BGG_USERS[typeof _origCanon === 'function' ? _origCanon(p) : p]) || ''; }
+function _ownBggSeen() {
+  try { const o = JSON.parse(localStorage.getItem(OWN_BGG_KEY) || 'null'); return o && o.user === _ownBggUser() ? o : null; } catch (_) { return null; }
+}
+async function ownBggRead(maxAge) {
+  const user = _ownBggUser(), had = _ownBggSeen();
+  if (!user) return null;
+  if (had && Date.now() - had.at < (maxAge || 0)) return had;
+  for (let tries = 0; tries < 3; tries++) {
+    const res = await fetch(`${BGG_PROXY}/collection?user=${encodeURIComponent(user)}`, { cache: 'no-store' });
+    const d = await res.json().catch(() => ({}));
+    if (res.status === 202 || d.pending) { await new Promise(r => setTimeout(r, 3500)); continue; }
+    if (!res.ok || d.error) return had;
+    const o = { user, at: Date.now(), ids: Object.keys(d.games || {}).map(Number) };
+    try { localStorage.setItem(OWN_BGG_KEY, JSON.stringify(o)); } catch (_) {}
+    return o;
+  }
+  return had;
+}
 
 function _myLibStore(uid, lib) {
   try { localStorage.setItem('bgl-mylib', JSON.stringify({ uid, lib })); } catch (_) {}
@@ -126,11 +219,12 @@ async function myLibLoad() {
     }
   } catch (_) {}
   _myLibRedraw();
+  _ownToShelf().catch(() => {});
 }
 
 function _myLibRedraw() {
   if (typeof _libOwnerNow !== 'undefined' && _libOwnerNow === 'mine' && typeof _libRedraw === 'function') _libRedraw();
-  document.querySelectorAll('[data-mylib-toggle]').forEach(_myLibBtnState);
+  document.querySelectorAll('[data-own]').forEach(_ownDraw);
 }
 
 // The list as shelf entries, filled in from what the site knows of each game.
@@ -139,8 +233,10 @@ function _myShelf() {
   const who = `${typeof _navPlayer === 'function' ? _navPlayer() : ''}|${_myLibUid || ''}`;
   if (_myShelf.cache && _myShelf.cacheFor === who) return _myShelf.cache;
   _myShelf.cacheFor = who;
-  const ids = myLibIds();
-  return (_myShelf.cache = ids.map(id => {
+  return (_myShelf.cache = _ownEntries(myLibIds()).sort((a, b) => a.name.localeCompare(b.name)));
+}
+function _ownEntries(ids) {
+  return ids.map(id => {
     const g = findGameByBggId(id) || { name: `Game #${id}`, bggId: id, players: '', playTime: '' };
     const rich = GAMES.find(x => x.bggId === id) || EXTRA_GAMES[id] || {};
     const cats = (rich.categories && rich.categories.length) ? rich.categories
@@ -149,7 +245,7 @@ function _myShelf() {
     return { ...g, id: 'my_' + id, bggId: id, libOwner: 'mine', categories: cats,
       mechanics: rich.mechanics || g.mechanics || [],
       spineColor: g.spineColor || rich.spineColor || '#555', boxSize: g.boxSize || rich.boxSize || 'md' };
-  }).sort((a, b) => a.name.localeCompare(b.name)));
+  });
 }
 
 // ── BoardGameGeek, through the site's search service ──
@@ -243,26 +339,57 @@ async function myLibRemove(id) {
   id = Number(id);
   const a = acctMe();
   if (!a) return;
-  if (myLibSynced(id)) throw new Error('It\'s on your BGG collection: take it off there and it goes with the next sync.');
-  await acctWrite(`libraries/${a.uid}/${id}`, 'DELETE');
-  if (_myLib) delete _myLib[id];
-  _myLibStore(a.uid, _myLib || {});
-  _myShelf.cache = null;
-  _myLibRedraw();
+  await ownSet(id, false);
 }
 
-// ── The game page's button ──
+// ── The game page's button: yours or not ──
 function myLibModalBtnHtml(game) {
-  if (!myLibActive() || !game || !(game.bggId > 0)) return '';
-  const on = myLibHas(game.bggId);
-  return `<button type="button" class="mylib-btn${on ? ' on' : ''}" data-mylib-toggle="${game.bggId}">${on ? `&#10003; In my games${myLibSynced(game.bggId) ? ' (BGG)' : ''}` : '+ Add to my games'}</button>`;
+  if (!game || !(game.bggId > 0) || !(typeof _navPlayer === 'function' && _navPlayer())) return '';
+  return `<div class="own" data-own="${game.bggId}">${_ownHtml(game.bggId)}</div>`;
 }
-function _myLibBtnState(btn) {
-  const on = myLibHas(btn.dataset.mylibToggle);
-  btn.classList.toggle('on', on);
-  btn.innerHTML = on ? `&#10003; In my games${myLibSynced(btn.dataset.mylibToggle) ? ' (BGG)' : ''}` : '+ Add to my games';
-  btn.title = on ? 'Tap to take it off your list' : 'Add it to your list of games';
+function _ownHtml(id, open) {
+  const { own, sold } = ownState(id), user = _ownBggUser(), seen = _ownBggSeen();
+  const btn = own
+    ? `<button type="button" class="mylib-btn on" data-own-open aria-expanded="${!!open}">&#10003; In your library <span aria-hidden="true">&#8250;</span></button>`
+    : `${sold ? '<span class="own-was">You had it</span>' : ''}<button type="button" class="mylib-btn" data-own-add>+ ${sold ? 'I have it again' : 'Add to your library'}</button>`;
+  // where BGG says something else, the way to its page: only its owner can change a BGG collection
+  const there = seen && user ? seen.ids.includes(Number(id)) : null;
+  const differs = there !== null && there !== own && (open || (_myMark(id) !== 0 && _ownMine()));
+  const link = `<a href="https://boardgamegeek.com/boardgame/${id}" target="_blank" rel="noopener">${there ? 'Take it off on BGG' : 'Add it on BGG'} &#8599;</a>`;
+  const bgg = !user ? '' : differs ? `<div class="own-bgg">Your BGG collection ${there ? 'still has it' : 'doesn&rsquo;t have it yet'}. ${link}</div>`
+    : open && there !== null ? `<div class="own-bgg">On your BGG collection too.</div>` : '';
+  return `${btn}${open && own ? `<div class="own-menu"><button type="button" class="lp-textbtn" data-own-del>I don&rsquo;t have it any more</button></div>` : ''}${bgg}`;
 }
+function _ownDraw(box) { const open = !!box.querySelector('.own-menu'); box.innerHTML = _ownHtml(box.dataset.own, open); }
+
+// ── Here and on BGG, side by side (You → Settings) ──
+function ownCompareSettingsHtml() {
+  return _ownBggUser() ? `<div class="stats-section you-set"><div class="stats-section-title">Your games on BoardGameGeek</div>
+      <div class="stats-player-sub">BGG lets apps read a collection, not change it. This finds where your library here and your BGG collection differ, with each game&rsquo;s BGG page a tap away.</div>
+      <button type="button" class="profile-edit-save" data-own-compare>Compare with BGG</button><div id="own-compare"></div></div>` : '';
+}
+function _ownCompareList(title, ids, say) {
+  const esc = _escapeHtml, name = (id) => (findGameByBggId(id) || {}).name || `Game #${id}`;
+  const list = ids.map(id => [id, name(id)]).sort((a, b) => a[1].localeCompare(b[1]));
+  return `<details class="own-cmp"${list.length && list.length <= 12 ? ' open' : ''}><summary>${title} <b>${list.length}</b></summary>${list.length ? `<div class="acct-bgg-note">${say}</div><ul class="bp-list">${
+    list.map(([id, n]) => `<li><a href="https://boardgamegeek.com/boardgame/${id}" target="_blank" rel="noopener">${esc(n)} &#8599;</a></li>`).join('')}</ul>` : ''}</details>`;
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-own-compare]');
+  if (!b) return;
+  const box = document.getElementById('own-compare');
+  b.disabled = true;
+  box.innerHTML = '<div class="acct-bgg-note">Asking BGG…</div>';
+  const seen = await ownBggRead(0).catch(() => null);
+  b.disabled = false;
+  if (!box.isConnected) return;
+  if (!seen) { box.innerHTML = '<div class="acct-bgg-note">BGG didn’t answer. Try again in a moment.</div>'; return; }
+  const here = new Set((_ownWho() === 'mine' ? _myShelf() : ownShelf(_ownWho() === 'stiv' ? GAMES : _dimitrisShelf())).map(g => Number(g.bggId)).filter(id => id > 0 && id < 9000000));
+  const there = new Set(seen.ids);
+  box.innerHTML = `<div class="bp-state"><b>${here.size} here, ${there.size} on BGG</b></div>`
+    + _ownCompareList('Here, not on BGG', [...here].filter(id => !there.has(id)), 'On its BGG page: Add to Collection &rarr; Own.')
+    + _ownCompareList('On BGG, not here', [...there].filter(id => !here.has(id)), 'Expansions often sit here. A game you own shows up here by itself if you add it on its page in the app.');
+});
 
 // ── Finding a game to add ──
 // Every game the site knows: the shelves, the games played, BGG's top 100
@@ -430,16 +557,26 @@ function _myAddSay(text) {
 
 document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-mylib-open]')) { e.preventDefault(); myLibOpenAdd(); return; }
-  const t = e.target.closest('[data-mylib-toggle]');
+  const box = e.target.closest('[data-own]');
+  const t = box && e.target.closest('[data-own-open], [data-own-add], [data-own-del]');
   if (!t || t.disabled) return;
   e.preventDefault();
-  const id = Number(t.dataset.mylibToggle);
+  const id = Number(box.dataset.own);
+  if (t.hasAttribute('data-own-open')) {
+    const open = !box.querySelector('.own-menu');
+    box.innerHTML = _ownHtml(id, open);
+    if (open) ownBggRead(10 * 60e3).then(() => { if (box.isConnected && box.querySelector('.own-menu')) box.innerHTML = _ownHtml(id, true); }).catch(() => {});
+    return;
+  }
+  if (!_ownMine()) { if (typeof acctOpenSheet === 'function') acctOpenSheet(); return; }   // it's kept with their account
+  const on = t.hasAttribute('data-own-add');
   t.disabled = true;
+  t.textContent = 'Saving…';
   try {
-    if (myLibHas(id)) await myLibRemove(id);
-    else await myLibAdd(id, findGameByBggId(id) || {});
+    await ownSet(id, on);
+    if (typeof _acctToast === 'function') _acctToast(on ? 'It\'s in your library.' : 'Off your library. Its plays stay.', 3500);
+    ownBggRead(0).then(() => { if (box.isConnected) box.innerHTML = _ownHtml(id, false); }).catch(() => {});
   } catch (err) { if (typeof _acctToast === 'function') _acctToast(err.message); }
-  t.disabled = false;
-  _myLibBtnState(t);
+  if (box.isConnected) box.innerHTML = _ownHtml(id, false);
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && _myAddOpen) _myAddClose(); });

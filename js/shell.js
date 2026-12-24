@@ -92,7 +92,9 @@ function _dimitrisShelf() {
 }
 function _libGames() {
   if (_libOwnerNow === 'mine') return typeof _myShelf === 'function' ? _myShelf() : [];
-  return _libOwnerNow === 'dimitris' ? _dimitrisShelf() : GAMES;
+  // less the ones they've said they don't have any more (js/my-library.js)
+  const list = _libOwnerNow === 'dimitris' ? _dimitrisShelf() : GAMES;
+  return typeof ownShelf === 'function' ? ownShelf(list) : list;
 }
 // The game page for a shelf entry: the fullest record the site has of it.
 function _libGameById(id) {
@@ -342,9 +344,10 @@ function renderShelf() {
         continue;
       }
 
-      let cubbyGames = GAMES.filter(g => g.row === row && g.col === col);
+      const mineNow = typeof ownShelf === 'function' ? ownShelf(GAMES) : GAMES;   // less what he's said he doesn't have any more
+      let cubbyGames = mineNow.filter(g => g.row === row && g.col === col);
       if (cfg.tall) {
-        const nextRowGames = GAMES.filter(g => g.row === row + 1 && g.col === col);
+        const nextRowGames = mineNow.filter(g => g.row === row + 1 && g.col === col);
         cubbyGames = [...cubbyGames, ...nextRowGames];
       }
 
@@ -421,7 +424,7 @@ function _applyLibMode() {
   const seg = document.getElementById('lib-mode');
   if (seg) seg.style.display = stiv ? '' : 'none';
   const sub = document.getElementById('lib-sub');
-  if (sub) sub.textContent = !n ? '' : stiv ? `${GAMES.length} games · front and back` : `${n} game${n !== 1 ? 's' : ''}`;
+  if (sub) sub.textContent = !n ? '' : stiv ? `${n} games · front and back` : `${n} game${n !== 1 ? 's' : ''}`;
   const title = document.querySelector('#library-view .page-title');
   if (title) title.textContent = stiv ? 'Your shelf' : 'Your games';
   const add = document.getElementById('lib-add');
@@ -431,7 +434,9 @@ function _applyLibMode() {
   view.classList.toggle('lib-is-empty', mine && !n);
   if (empty) {
     empty.hidden = !(mine && !n);
-    if (mine && !n) empty.innerHTML = '<button type="button" class="acct-btn acct-main lib-empty-add" data-mylib-open>+ Add your games</button>';
+    if (mine && !n) empty.innerHTML = `<p class="lib-empty-say">The games you own go here. You&rsquo;ll see which ones suit tonight, what&rsquo;s new for them, and friends will know what you can bring.</p>
+      <button type="button" class="acct-btn acct-main lib-empty-add" data-mylib-open>+ Add your games</button>
+      <p class="lib-empty-say">On BoardGameGeek? Put your username in You &rarr; Settings and your collection comes by itself. Or open any game and tap <b>Add to your library</b>.</p>`;
   }
   applyFilters();
 }

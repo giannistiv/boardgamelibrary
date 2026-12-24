@@ -102,7 +102,7 @@ function _giRoleTable(rows, o) {
   const body = rows.map((r, i) => row(r, i >= SHOW)).join('')
     + (o.group ? `<tr class="gi-grouph"><th colspan="${cols}">${esc(o.group.label)}</th></tr>${o.group.rows.map(r => row(r, false)).join('')}` : '');
   const more = rows.length - SHOW;
-  return `<table class="w7-table gi-table"><thead><tr><th scope="col">${o.head || 'Character'}</th><th scope="col">Played</th>${o.noResult ? '' : '<th scope="col">Won</th><th scope="col">Win rate</th>'}</tr></thead><tbody>${body}</tbody></table>
+  return `<div class="gi-wrap"><table class="w7-table gi-table"><thead><tr><th scope="col">${o.head || 'Character'}</th><th scope="col">Played</th>${o.noResult ? '' : '<th scope="col">Won</th><th scope="col">Win rate</th>'}</tr></thead><tbody>${body}</tbody></table></div>
           ${more > 0 ? `<button type="button" class="gi-showall" onclick="const t=this.previousElementSibling;const h=t.querySelector('tr.gi-more[hidden]');t.querySelectorAll('tr.gi-more').forEach(r=>r.hidden=!h);this.textContent=h?'Show fewer':'Show all ${rows.length}'">Show all ${rows.length}</button>` : ''}`;
 }
 

@@ -178,18 +178,86 @@ function _lpPeople() {
   const rank = (n) => (withMe.get(n) || 0) * 1000 + (all.get(n) || 0) - (less.has(_lpCanonN(n)) ? 1e9 : 0);
   return [...all.keys()].sort((a, b) => rank(b) - rank(a));
 }
-// Where you play, the places you've been lately first.
-function _lpPlaces() {
-  const me = _navPlayer();
-  const last = new Map();
+// ── Where ──
+// The user, 24 Dec 2026: "some of them may be too specific or redundant to
+// other people". Everyone was offered all 37 places anyone had ever played
+// at; now it's the ones you've played at, and those of the people at the
+// table, ranked for this play the way the people are (_lpSuggest): whoever's
+// at the table counts LP_TOGETHER times more, then how lately and how often.
+// The ones you'd rather not see are hidden on this device (You → Settings).
+const LP_PLACES_HIDE = 'bgl-lp-places-hide';
+function lpPlacesHidden() { try { const a = JSON.parse(localStorage.getItem(LP_PLACES_HIDE) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; } }
+function lpPlacesHide(list) { try { localStorage.setItem(LP_PLACES_HIDE, JSON.stringify([...new Set(list)])); } catch (_) {} }
+function _lpPlaces(all) {
+  const me = _navPlayer(), now = Date.now();
+  const table = new Set((_lp && _lp.sc ? _lp.sc : []).map(p => p.n).filter(n => n && n !== me));
+  const score = new Map();
   for (const id in PLAY_HISTORY) for (const p of PLAY_HISTORY[id]) {
-    if (!p.l) continue;
-    const k = (p.sc.some(s => s.n === me) ? '1' : '0') + (p.t || p.date);
-    if (!last.has(p.l) || last.get(p.l) < k) last.set(p.l, k);
+    if (!p.l || !p.date) continue;
+    const mine = (p.sc || []).some(s => s.n === me), together = table.size ? (p.sc || []).filter(s => table.has(s.n)).length : 0;
+    if (!mine && !together) continue;
+    const gap = Math.max(0, (now - Date.parse(p.date)) / 864e5);
+    const w = (Math.exp(-gap / 60) * 4 + Math.exp(-gap / 500)) * (mine ? 1 : 0.15) * Math.pow(LP_TOGETHER, Math.min(3, together));
+    const l = p.l.trim();
+    score.set(l, (score.get(l) || 0) + w);
   }
-  const places = [...last.entries()].sort((a, b) => b[1].localeCompare(a[1])).map(x => x[0]);
+  let places = [...score.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  if (!all) { const hide = new Set(lpPlacesHidden()); places = places.filter(l => !hide.has(l)); }
   // Board South only when someone from Board South is at the table (the user, 28 Nov 2026)
-  return _lpWithBoardSouth() ? places : places.filter(l => l !== LP_BOARD_SOUTH);
+  return all || _lpWithBoardSouth() ? places : places.filter(l => l !== LP_BOARD_SOUTH);
+}
+// Your own place, under one name: "Home" is somewhere else for everyone.
+const LP_HOMES = { 'Στιβ': "Stiv's Home", 'Δημητρης': "Dimitri's Home", 'George-Alex': "George Alex's" };
+function _lpHome() {
+  const me = _navPlayer();
+  if (!me) return '';
+  return LP_HOMES[typeof _origCanon === 'function' ? _origCanon(me) : me] || `${String(me).split(/\s+/)[0]}'s Home`;
+}
+// A place as typed, under the name it already has ("george alex" → "George
+// Alex's"), so one place doesn't end up as three.
+function _lpPlaceName(v) {
+  v = String(v || '').trim().replace(/\s+/g, ' ');
+  if (!v) return '';
+  if (/^(home|my (home|house|place)|σπιτι|σπίτι)$/i.test(v)) return _lpHome() || v;
+  // "stivs home", "Stiv’s home" and "stiv home" are all "Stiv's Home"
+  const keys = (x) => { const t = String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), bare = (y) => y.replace(/[^\p{L}\p{N}]+/gu, ''); return [bare(t.replace(/[’'`]/g, '')), bare(t.replace(/[’'`]s?(?=\s|$)/g, ''))]; };
+  const k = keys(v), known = new Map();
+  for (const id in PLAY_HISTORY) for (const p of PLAY_HISTORY[id]) if (p.l) { const l = p.l.trim(); known.set(l, (known.get(l) || 0) + 1); }
+  const same = [...known.entries()].filter(([l]) => keys(l).some(x => k.includes(x))).sort((a, b) => b[1] - a[1])[0];
+  return same ? same[0] : v;
+}
+// One tap for the usual ones; anywhere else is typed.
+function _lpRenderPlaces() {
+  const box = document.getElementById('lp-places'), inp = document.getElementById('lp-l');
+  if (!box || !inp) return;
+  const esc = _escapeHtml, home = _lpHome();
+  let list = _lpPlaces();
+  // the place nobody chose follows who's at the table, till it's tapped or typed
+  if (_lp.placeAuto && list[0]) inp.value = list[0];
+  const cur = inp.value.trim();
+  if (home && !list.includes(home) && !lpPlacesHidden().includes(home)) list = list.length > 3 ? list : [...list, home];
+  const chips = list.slice(0, 5);
+  if (cur && !chips.includes(cur)) { chips.unshift(cur); if (chips.length > 5) chips.pop(); }
+  box.innerHTML = chips.map(l => `<button type="button" class="lp-place${l === cur ? ' on' : ''}" data-lp-place="${esc(l)}" aria-pressed="${l === cur}">${l === home ? `${esc(l)} <small>yours</small>` : esc(l)}</button>`).join('')
+    + `<button type="button" class="lp-place lp-place-else" data-lp-place="" aria-expanded="${!!_lp.placeOpen}">${chips.length ? 'Somewhere else' : 'Type a place'}</button>`;
+  const other = document.getElementById('lp-place-other');
+  if (other) other.hidden = !_lp.placeOpen;
+}
+function _lpPickPlace(l) {
+  const inp = document.getElementById('lp-l');
+  if (!inp) return;
+  _lp.placeAuto = false;
+  if (l) {   // the one picked again: no place
+    inp.value = inp.value.trim() === l ? '' : l;
+    _lp.placeOpen = false;
+    _lpRenderPlaces();
+    _lpRenderSugg();
+    return;
+  }
+  _lp.placeOpen = true;
+  _lpRenderPlaces();
+  inp.value = '';
+  inp.focus();   // they asked to type one
 }
 const LP_BOARD_SOUTH = 'Board South';
 let _lpBsPeople = null;
@@ -268,6 +336,7 @@ function _lpSuggest() {
   return { crews: outCrews, people: outPeople, day };
 }
 function _lpRenderSugg() {
+  if (document.activeElement !== document.getElementById('lp-l')) _lpRenderPlaces();   // the places follow the table too
   const box = document.getElementById('lp-sugg');
   if (!box) return;
   const esc = _escapeHtml;
@@ -301,6 +370,7 @@ function logPlayOpen(bggId) {
   _lp = { id: null, bggId: Number(bggId) || 0, date: (last && last.date) || _lpPlayDay(), time: _lpNow(), d: '', lenSet: false, l: '', b: '', c: '',
     sc: names.map(n => ({ n, s: '', w: false, r: '', tm: '' })), roles: false, teams: false, gameWon: false, x: [] };
   _lp.l = (last && last.l) || _lpPlaces()[0] || '';
+  _lp.placeAuto = !(last && last.l);
   _lpUsualSeats();
   _lpShow();
 }
@@ -318,6 +388,7 @@ function logPlayWith(o) {
     sc: (o.names || []).map(n => ({ n, s: '', w: known && o.won, r: roles[n] || '', tm: '' })), roles: Object.values(roles).some(Boolean), teams: false,
     gameWon: known && !o.won, winSet: known, x: [], tab: o.tab || '', after: typeof o.after === 'function' ? o.after : null };
   _lp.l = o.l || (last && last.l) || _lpPlaces()[0] || '';
+  _lp.placeAuto = !(o.l || (last && last.l));
   _lpUsualSeats();
   _lpShow();
 }
@@ -404,6 +475,7 @@ function _lpEl() {
       if (hint) hint.hidden = true;
     });
     ov.addEventListener('change', (e) => {
+      if (e.target.id === 'lp-l') { e.target.value = _lpPlaceName(e.target.value); _lpRenderPlaces(); }
       if (e.target.id === 'lp-date' || e.target.id === 'lp-l') { _lpRenderSugg(); return; }
       const s = e.target.closest('[data-sc]');
       if (!s) return;
@@ -466,9 +538,10 @@ function _lpShow() {
         </section>
         <section class="lp-part">
           <h3 class="lp-h">When and where</h3>
-          <div class="lp-pair">
-            <label class="lp-field"><span>Day</span><input class="lp-input" type="date" id="lp-date" value="${esc(_lp.date)}" max="${_lpToday()}" required></label>
-            <label class="lp-field"><span>Where</span><input class="lp-input" id="lp-l" value="${esc(_lp.l)}" maxlength="80" placeholder="Home, a café…"></label>
+          <label class="lp-field"><span>Day</span><input class="lp-input" type="date" id="lp-date" value="${esc(_lp.date)}" max="${_lpToday()}" required></label>
+          <div class="lp-field"><span id="lp-l-label">Where</span>
+            <div id="lp-places" class="lp-places" role="group" aria-labelledby="lp-l-label"></div>
+            <div id="lp-place-other" hidden><input class="lp-input" id="lp-l" value="${esc(_lp.l)}" maxlength="80" placeholder="Somebody's home, a café…" aria-labelledby="lp-l-label" enterkeyhint="done"></div>
           </div>
           <div id="lp-len" class="lp-len"></div>
         </section>
@@ -507,7 +580,12 @@ function _lpShow() {
       options: () => { const inPlay = new Set(_lp.sc.map(p => p.n)); return _lpPeople().filter(n => !inPlay.has(n)); },
       onPick: () => _lpAddPlayer(),
     });
-    comboAttach(document.getElementById('lp-l'), { options: _lpPlaces, onPick: () => _lpRenderSugg() });
+    comboAttach(document.getElementById('lp-l'), { options: () => _lpPlaces(), add: 'Add', onPick: (v) => {
+      document.getElementById('lp-l').value = _lpPlaceName(v);
+      _lp.placeAuto = false; _lp.placeOpen = false;
+      _lpRenderPlaces();
+      _lpRenderSugg();
+    } });
   }
   if (!_lpOpen) {
     _lpOpen = true;
@@ -1044,7 +1122,7 @@ function _lpSay(text) {
 async function _lpClick(e) {
   const ov = document.getElementById('lp-overlay');
   if (e.target === ov) { _lpClose(); return; }
-  const b = e.target.closest('[data-lp], [data-lp-game], [data-lp-win], [data-lp-st], [data-lp-del], [data-lp-who], [data-lp-crew], [data-lp-x], [data-lp-team], [data-lp-role], [data-sc-rand], [data-lp-deal]');
+  const b = e.target.closest('[data-lp], [data-lp-game], [data-lp-win], [data-lp-st], [data-lp-del], [data-lp-who], [data-lp-crew], [data-lp-x], [data-lp-team], [data-lp-role], [data-sc-rand], [data-lp-deal], [data-lp-place]');
   if (!b) return;
   if (b.dataset.scRand) {   // the dice: a random pick for this field
     e.preventDefault();
@@ -1089,6 +1167,7 @@ async function _lpClick(e) {
   if (what === 'addp') { _lpAddPlayer(); return; }
   if (what === 'sheet') { _lpSyncPlayers(); scoreSheetOpen(); return; }
   if (what === 'draft') { scoreSheetResume(); return; }
+  if (b.dataset.lpPlace != null) { _lpPickPlace(b.dataset.lpPlace); return; }
   if (what === 'undraft') { scoreSheetDraftClear(); const d = document.getElementById('lp-draft'); if (d) d.remove(); return; }
   if (what === 'allwon' || what === 'alllost') {
     _lpSyncPlayers();
@@ -1146,7 +1225,7 @@ async function _lpSave() {
   _lpSyncPlayers();
   const date = document.getElementById('lp-date').value;
   const d = _lp.lenSet ? Number(_lp.d) || 0 : 0;
-  const l = document.getElementById('lp-l').value.trim();
+  const l = _lpPlaceName(document.getElementById('lp-l').value);
   const extra = document.getElementById('lp-b').value.trim();
   const b = (_lp.scenCfg ? scenarioCompose(_lp.scenCfg, _lp.pick || {}, extra) : extra).slice(0, 300);
   const c = document.getElementById('lp-c').value.trim();
@@ -1195,6 +1274,9 @@ async function _lpSave() {
     if (typeof _acctToast === 'function') {
       if (moments.length) _acctToast(['Play saved.', ...moments.map(m => `${m.icon} ${m.text}`)].join('\n'), 8000);
       else _acctToast(_lp.id ? 'Saved the changes.' : 'Play saved. It counts everywhere now.');
+      // their plays go to BoardGameGeek too: how many are waiting (js/bgg-plays.js)
+      const wait = !_lp.id && typeof bggPlaysWaiting === 'function' ? bggPlaysWaiting().length : 0;
+      if (wait) setTimeout(() => _acctToast(`${wait} play${wait !== 1 ? 's' : ''} to send to BoardGameGeek: Play → Latest plays.`, 4500), moments.length ? 8200 : 4200);
     }
     if (after) setTimeout(() => after(id), 0);
   } catch (err) {

@@ -2,7 +2,7 @@ const ACHIEVEMENTS = [
   { id:'first-win',       name:'First Blood',     desc:'Win your first game' },
   { id:'centurion',       name:'Centurion',       desc:'Play 100 games' },
   { id:'half-grand',      name:'Half-Grand',      desc:'Play 500 games' },
-  { id:'graduated',       name:'Veteran',         desc:'Reach 10 plays (graduate from PROV)' },
+  { id:'graduated',       name:'Veteran',         desc:'Reach 10 plays' },
   { id:'diversifier',     name:'Diversifier',     desc:'Play 25 different games' },
   { id:'social-butterfly',name:'Social Butterfly',desc:'Play with 25 different opponents' },
   { id:'globetrotter',    name:'Globetrotter',    desc:'Play in 5 different locations' },

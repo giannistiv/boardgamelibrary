@@ -496,7 +496,7 @@ function _renderEloLeaderboardInto(container, mode) {
     const p = podium[idx];
     if (!p) return '';
     const color = ratingColor(_eloToColorScore(p.elo));
-    const prov = p.provisional ? '<span class="lb-prov-badge">PROV</span>' : '';
+    const prov = p.provisional ? '<span class="lb-prov-badge" title="Fewer than 5 games this year: the rating is still settling">NEW</span>' : '';
     const streakHtml = p.streak >= 2 ? `<span class="lb-streak" title="${p.streak}-win streak">🔥 ${p.streak}</span>` : '';
     // Show the most recent point delta on the podium too — same convention as
     // the list rows below (green for gain, red for loss, dim for zero).
@@ -519,7 +519,7 @@ function _renderEloLeaderboardInto(container, mode) {
     const deltaCls = p.lastDelta > 0 ? 'pos' : (p.lastDelta < 0 ? 'neg' : '');
     const deltaSign = p.lastDelta > 0 ? '+' : '';
     const deltaTxt = `${deltaSign}${p.lastDelta.toFixed(1)}`;
-    const prov = p.provisional ? '<span class="lb-prov-badge">PROV</span>' : '';
+    const prov = p.provisional ? '<span class="lb-prov-badge" title="Fewer than 5 games this year: the rating is still settling">NEW</span>' : '';
     const streakHtml = p.streak >= 2 ? `<span class="lb-streak" title="${p.streak}-win streak">🔥 ${p.streak}</span>` : '';
     return `<div class="lb-row" data-visit-player="${p.name.replace(/"/g, '&quot;')}">
       <div class="lb-rank">${rank}</div>
@@ -544,7 +544,7 @@ function _renderEloLeaderboardInto(container, mode) {
     ${podium.length > 0 ? `<div class="lb-podium">${podiumHtml}</div>` : ''}
     <div class="lb-list">${listHtml}</div>
     <div class="lb-explain">
-      ${isSouth ? '<b>Board South League:</b> A separate Elo using only plays where the location is "Board South". Independent of the main leaderboard.<br><br>' : ''}<b>How it works:</b> Everyone starts at 1000 on Jan 1. Each play of ${currentYear} replays in date order — winners gain, losers drop, with bigger swings when the underdog wins. Complexity scales points (a win on weight 5 = full value, lighter games = less). Losses scale down with player count, and finishing last costs more than finishing mid-pack. <b>PROV</b> means fewer than 5 plays this year (points move faster). The leaderboard resets every January 1st.
+      ${isSouth ? '<b>Board South League:</b> A separate Elo using only plays where the location is "Board South". Independent of the main leaderboard.<br><br>' : ''}<b>How it works:</b> Everyone starts at 1000 on Jan 1. Each play of ${currentYear} replays in date order — winners gain, losers drop, with bigger swings when the underdog wins. Complexity scales points (a win on weight 5 = full value, lighter games = less). Losses scale down with player count, and finishing last costs more than finishing mid-pack. <b>NEW</b> means fewer than 5 plays this year (points move faster). The leaderboard resets every January 1st.
     </div>
     ${isSouth ? _boardSouthPlaysSectionHtml() : ''}`;
 
@@ -657,7 +657,7 @@ function _boardSouthFormulaHtml(year) {
         <li><b>R</b> — your current rating. Everyone starts at <b>1000</b> and the board resets every January&nbsp;1.</li>
         <li><b>E</b> — your <i>expected</i> score (between 0 and 1): how likely the rating gap said you were to beat that opponent. A 400-point lead ≈ a 91% expectation.</li>
         <li><b>S</b> — the <i>actual</i> result of the pairing: <b>1</b> if you finished ahead of them, <b>0</b> if behind. A tie between two players cancels — that pairing scores nothing for either.</li>
-        <li><b>K</b> — the step size (how fast your rating moves): <b>48</b> while you have fewer than 5 games this year (shown as <b>PROV</b>), then <b>32</b> afterwards.</li>
+        <li><b>K</b> — the step size (how fast your rating moves): <b>48</b> while you have fewer than 5 games this year (shown as <b>NEW</b>), then <b>32</b> afterwards.</li>
         <li><b>w</b> — game weight = BGG complexity ÷ 5. A heavy weight-5 game pays full value (×1.0); a light weight-2.5 filler pays half (×0.5). Unknown weight defaults to 2.5.</li>
         <li><b>N</b> — the number of ranked players in the play.</li>
         <li><b>L</b> — loss softener = 3 ÷ N, capped between 0.7 and 1.0, applied <i>only</i> to points you lose — so finishing last in a big group costs less per opponent than losing a one-on-one.</li>

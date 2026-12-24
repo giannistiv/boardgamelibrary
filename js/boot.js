@@ -225,6 +225,14 @@ function _takeGoLink() {
     if (typeof scoreSheetJoin === 'function') scoreSheetJoin(sheet);
     return;
   }
+  // back from BoardGameGeek, with the plays that are there now (js/bgg-plays.js)
+  const onBgg = new URLSearchParams(location.search).get('bgg');
+  if (onBgg) {
+    history.replaceState(history.state, '', location.pathname);
+    if (typeof bggPlaysBack === 'function') bggPlaysBack(onBgg);
+    _navGo('play', 'plays');
+    return;
+  }
   const go = new URLSearchParams(location.search).get('go');
   if (!go) return;
   history.replaceState(history.state, '', location.pathname);

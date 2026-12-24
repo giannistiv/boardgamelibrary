@@ -93,7 +93,7 @@ async function _gpLoadRemote() {
     _gpRemote = {};
     for (const name in claims || {}) {
       const lib = (libs || {})[claims[name]];
-      if (lib && typeof lib === 'object') _gpRemote[name] = new Set(Object.keys(lib).map(Number).filter(Boolean));
+      if (lib && typeof lib === 'object') _gpRemote[name] = new Set(Object.keys(lib).filter(id => !(lib[id] && lib[id].at < 0)).map(Number).filter(Boolean));   // below zero: not theirs any more
     }
   } catch (_) { _gpRemote = {}; }
   return _gpRemote;

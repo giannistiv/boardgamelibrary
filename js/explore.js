@@ -1,5 +1,8 @@
 const PIE_COLORS = ['#e2b04a','#4fc3f7','#22c55e','#f87171','#a78bfa','#f59e0b','#ec4899','#14b8a6','#8b5cf6','#6366f1'];
 
+// BG Stats hints are for whoever uses it with the app: Στιβ and Δημητρης, whose
+// plays came from it, not everyone who logs here (the user, 24 Dec 2026: easier for others).
+function _exUsesBgs() { const me = typeof _navPlayer === 'function' ? _navPlayer() : ''; return ['Στιβ', 'Δημητρης'].includes(typeof _origCanon === 'function' ? _origCanon(me) : me); }
 function buildPieHtml(data, _passedTotal, title, maxVisible) {
   if (!data || Object.keys(data).length === 0) return '';
   const sorted = Object.entries(data).sort((a, b) => b[1] - a[1]);
@@ -256,9 +259,9 @@ function showGamesView() {
           <button type="button" class="bgs-btn" data-ex-pick="each"${_exSel.size ? '' : ' disabled'}>One by one</button>
         </div>
       </div>` : '';
-    return `${seg}${logBtn || pickBtn ? `<div class="ex-log">${logBtn}${pickBtn}</div>` : ''}
+    return `${seg}${!_exSel && typeof bggPlaysBarHtml === 'function' ? bggPlaysBarHtml() : ''}${logBtn || pickBtn ? `<div class="ex-log">${logBtn}${pickBtn}</div>` : ''}
       ${_exSel ? '<div class="ex-pick-hint">Tap the plays to pick them. They go to BG Stats together, in one file.</div>'
-        : shownPlays.length && typeof bgsSendPlays === 'function' ? '<div class="ex-pick-hint">Press and hold a play to pick several for BG Stats.</div>' : ''}
+        : shownPlays.length && typeof bgsSendPlays === 'function' && _exUsesBgs() ? '<div class="ex-pick-hint">Press and hold a play to pick several for BG Stats.</div>' : ''}
       <div class="stats-section">
         ${shownPlays.slice(0, _explorePlaysShown).map(playRowHtml).join('') || '<div class="stats-player-sub gb-empty">No plays of yours yet. Log one and it shows here.</div>'}
         ${shownPlays.length > _explorePlaysShown ? `<button type="button" class="gb-more" id="ex-plays-more">Show more</button>` : ''}

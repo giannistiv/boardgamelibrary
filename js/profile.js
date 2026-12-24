@@ -537,18 +537,49 @@ function _youSettingsHtml(playerName, importSource) {
       </div>
     </div>
     ${tools.trim() ? `<div class="stats-section you-set"><div class="stats-section-title">${importSource !== null ? 'Import, share and install' : 'Install the app'}</div>${tools}</div>` : ''}
+    ${typeof bggPlaysSettingsHtml === 'function' ? bggPlaysSettingsHtml() : ''}
+    ${typeof ownCompareSettingsHtml === 'function' ? ownCompareSettingsHtml() : ''}
     ${typeof lpLessList === 'function' ? `<div class="stats-section you-set">
       <div class="stats-section-title">Log a play</div>
+      ${typeof _lpPlaces === 'function' ? `<div class="profile-edit-label">Your places</div>
+      <div class="stats-player-sub">Offered when you log a play: the ones you&rsquo;ve played at. Tap one to stop or start offering it. A new place is just typed in Log a play.</div>
+      <div class="lp-places" id="lp-places-set"></div>` : ''}
       <div class="profile-edit-label">People to see less of</div>
       <div class="stats-player-sub">Log a play never suggests them (typing their name still finds them, and on a day you&rsquo;ve played with them they&rsquo;re suggested as usual), and your Year in Review leaves them out; your games with them still count in its totals. Kept on this phone only: the Home Screen app and the browser each keep their own.</div>
       <div class="lp-less" id="lp-less-chips"></div>
       <div class="lp-less-add"><input type="text" id="lp-less-input" class="profile-name-input" maxlength="60" autocomplete="off" placeholder="A name…"><button type="button" class="profile-edit-save" id="lp-less-add">Add</button></div>
     </div>` : ''}
     <div class="stats-section you-set">
+      <div class="stats-section-title">Your own copy</div>
+      <div class="stats-player-sub">Every play you&rsquo;re in, as a table any spreadsheet opens.</div>
+      <button type="button" class="profile-edit-save" id="btn-my-plays">Download your plays</button>
+    </div>
+    <div class="stats-section you-set">
       <div class="stats-section-title">On this device</div>
       <div class="stats-player-sub">Playing as ${_escapeHtml(playerName)}. Someone else using this phone can switch.</div>
       <button class="change-profile-btn" id="btn-change-profile">Change player</button>
     </div>`;
+}
+// Every play of theirs as a CSV file: a copy of their own, off the site.
+function _downloadMyPlays(player) {
+  const cell = (v) => { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v) && !/^-?\d+([.,]\d+)?$/.test(v)) v = `'${v}`; return /[",;\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+  const rows = [];
+  for (const id in PLAY_HISTORY) for (const p of PLAY_HISTORY[id]) {
+    const mine = (p.sc || []).find(s => s && s.n === player);
+    if (!mine) continue;
+    rows.push([p.date, (findGameByBggId(id) || {}).name || '', id, p.l || '', p.b || '', p.d || '', mine.w ? 'yes' : 'no', mine.s == null ? '' : mine.s,
+      (p.sc || []).filter(s => s && s.n).map(s => `${s.n}${s.s != null && s.s !== '' ? ` ${s.s}` : ''}${s.r ? ` (${s.r})` : ''}${s.w ? ' *' : ''}`).join(' | '), p.c || '']);
+  }
+  rows.sort((a, b) => String(b[0]).localeCompare(String(a[0])));
+  const csv = '\ufeff' + [['Date', 'Game', 'BGG id', 'Place', 'Scenario', 'Minutes', 'You won', 'Your score', 'Players (* won)', 'Notes'], ...rows].map(r => r.map(cell).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `plays-${_bpToday()}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  if (typeof _acctToast === 'function') _acctToast(`${rows.length} plays saved to this device.`, 3500);
 }
 function _wireYouSettings(container, playerName, importSource) {
   const isOwnProfile = true;
@@ -581,6 +612,24 @@ function _wireYouSettings(container, playerName, importSource) {
     });
     draw();
   }
+  // the places offered in Log a play, on this device
+  const placeBox = document.getElementById('lp-places-set');
+  if (placeBox && typeof _lpPlaces === 'function') {
+    const drawPlaces = () => {
+      const hide = lpPlacesHidden(), all = _lpPlaces(true);
+      placeBox.innerHTML = all.length ? all.map(l => `<button type="button" class="lp-place${hide.includes(l) ? '' : ' on'}" data-place="${_escapeHtml(l)}" aria-pressed="${!hide.includes(l)}">${_escapeHtml(l)}</button>`).join('') : '<span class="stats-player-sub">None yet.</span>';
+    };
+    placeBox.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-place]');
+      if (!b) return;
+      const hide = lpPlacesHidden(), l = b.dataset.place;
+      lpPlacesHide(hide.includes(l) ? hide.filter(x => x !== l) : [...hide, l]);
+      drawPlaces();
+    });
+    drawPlaces();
+  }
+  const mineBtn = document.getElementById('btn-my-plays');
+  if (mineBtn) mineBtn.addEventListener('click', () => _downloadMyPlays(playerName));
   // Wire up the importer (Στιβ's, or a friend's own)
   if (importSource !== null && typeof window.initImporter === 'function') {
     window.initImporter(importSource || undefined);

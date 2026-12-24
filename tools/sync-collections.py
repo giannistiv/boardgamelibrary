@@ -17,7 +17,10 @@ hand-placed cubbies, and his BGG collection doesn't match it. Instead, a game
 that newly appears among his owned games on BGG (johnstiv) is added as a "new
 arrival": on no shelf yet (row 0), shown first in the library, waiting to be
 placed. What BGG listed last time is kept in tools/owned-baseline.json; the
-first run only records it. A game he marks "It arrived" in the app (a
+first run only records it. What he says on a game's page in the app counts the
+same way (libraries/{his uid}/{bggId}.at: above zero he added it, below zero he
+doesn't have it any more; the user, 24 Dec 2026), whatever BGG lists; each
+change is acted on once (appMarks in the baseline). A game he marks "It arrived" in the app (a
 backing: Library → Backed) becomes a new arrival the same way, once, even if
 BGG doesn't list it as owned (the user, 4 Dec 2026); the baseline keeps the
 ones done, so one sold later doesn't come back. A shelf game he marks "Previously owned" on BGG
@@ -245,6 +248,7 @@ def shelf_line(gid, d, taken):
 NEW_ARRIVALS_HEAD = '  // ── New arrivals: owned on BGG, not on a shelf yet (row 0) ──'
 SHELF_PLAYER = 'Στιβ'          # the player whose account's backings fill GAMES
 ARRIVED_KEY = 'arrivedBackings'
+MARKS_KEY = 'appMarks'         # what he said in the app, as last acted on: {bggId: at}
 NOT_BGG = 9000000              # data/backed.js's made-up ids (no BGG page)
 
 
@@ -269,9 +273,32 @@ def arrived_backings():
     return out
 
 
+def app_marks():
+    """{bggId: at} for Στιβ's account: the games he added on their page in the
+    app (at above zero) or said he doesn't have any more (below). None when
+    Firebase can't be read."""
+    try:
+        s1, users = curl(f'{FIREBASE}/users.json', timeout=10)
+        s2, libs = curl(f'{FIREBASE}/libraries.json', timeout=10)
+    except RuntimeError:
+        return None
+    if s1 != 200 or s2 != 200:
+        return None
+    libs = json.loads(libs) or {}
+    out = {}
+    for uid, u in (json.loads(users) or {}).items():
+        if not isinstance(u, dict) or u.get('player') != SHELF_PLAYER:
+            continue
+        for gid, e in (libs.get(uid) or {}).items():
+            if str(gid).isdigit() and isinstance(e, dict) and isinstance(e.get('at'), (int, float)) and e['at']:
+                out[int(gid)] = int(e['at'])
+    return out
+
+
 def new_arrivals(token, src):
     """(games now owned on BGG, True on the first run, new GAMES lines,
-    the arrived backings handled so far)."""
+    the arrived backings handled so far, what he said in the app, and which
+    games he's said there that he doesn't have any more)."""
     owned = owned_games(SHELF_OWNER, token)
     if not owned:
         raise RuntimeError('the collection came back empty (private, or a BGG hiccup)')
@@ -280,8 +307,9 @@ def new_arrivals(token, src):
             base = json.load(f)
         before = set(base.get(SHELF_OWNER, []))
         done = set(base.get(ARRIVED_KEY, []))
+        seen = {int(k): v for k, v in base.get(MARKS_KEY, {}).items()}
     except FileNotFoundError:
-        before, done = None, set()
+        before, done, seen = None, set(), {}
     block = re.search(r'const GAMES = \[\n(.*?)\n\];', src, re.S).group(1)
     on_shelf = {int(x) for x in re.findall(r'bggId:(\d+)', block)}
     taken = set(re.findall(r'\bid:"([^"]+)"', block))
@@ -290,9 +318,17 @@ def new_arrivals(token, src):
     if arrived is not None:
         fresh = sorted(set(fresh) | (arrived - done - on_shelf))
         done |= arrived
+    marks = app_marks()
+    if marks is None:
+        marks, news = seen, {}
+    else:
+        news = {gid: at for gid, at in marks.items() if seen.get(gid) != at}
+    fresh = sorted((set(fresh) | ({gid for gid, at in news.items() if at > 0} - on_shelf)) - {gid for gid, at in marks.items() if at < 0})
     details = thing_details(fresh, token) if fresh else {}
     lines = [shelf_line(gid, details[gid], taken) for gid in fresh if gid in details and details[gid]['name']]
-    return set(owned), before is None, lines, done
+    # one BGG had no details for just now is tried again next time
+    marks = {gid: at for gid, at in marks.items() if not (gid in fresh and gid not in details)}
+    return set(owned), before is None, lines, done, marks, {gid for gid, at in marks.items() if at < 0}
 
 
 def read_votes(path):
@@ -724,7 +760,7 @@ def main():
     label = f'GAMES ({SHELF_OWNER})'
     owned_now = None
     try:
-        owned_now, first, lines, arrived_done = new_arrivals(token, src)
+        owned_now, first, lines, arrived_done, marks, gone_app = new_arrivals(token, src)
         if first:
             say(f'{label}: noted what BGG lists as owned ({len(owned_now)} games); games added from now on become new arrivals')
         elif lines:
@@ -741,7 +777,7 @@ def main():
             print(f'{label}: no new games')
         if not dry:
             with open(BASELINE_FILE, 'w', encoding='utf-8') as f:
-                json.dump({SHELF_OWNER: sorted(owned_now), ARRIVED_KEY: sorted(arrived_done)}, f)
+                json.dump({SHELF_OWNER: sorted(owned_now), ARRIVED_KEY: sorted(arrived_done), MARKS_KEY: {str(k): marks[k] for k in sorted(marks)}}, f)
                 f.write('\n')
             if auto:
                 git('add', BASELINE_FILE)
@@ -757,7 +793,8 @@ def main():
     label = f'GAMES ({SHELF_OWNER}) sold'
     if owned_now is not None:
         try:
-            sold_src, gone = plan_sold(src, sold_games(SHELF_OWNER, token), owned_now)
+            # (said in the app: off the shelf even while BGG still lists it)
+            sold_src, gone = plan_sold(src, sold_games(SHELF_OWNER, token) | gone_app, owned_now - gone_app)
             ids = {gid for gid, _ in gone}
             names = ', '.join(n for _, n in gone)
             if not gone:

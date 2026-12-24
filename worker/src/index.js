@@ -17,8 +17,9 @@
 //   POST /push/test                           "notifications are on"
 // each with the person's Firebase sign-in token, and every morning (the cron
 // trigger) it tells people about campaigns they watch ending and backed games
-// due that month.
+// due that month. The same trigger keeps a copy of the database (./backup.js).
 import { handlePush, daily } from './push.js';
+import { backup } from './backup.js';
 
 const BGG = 'https://boardgamegeek.com/xmlapi2/';
 const DAY = 86400;
@@ -84,6 +85,7 @@ export default {
   },
   async scheduled(event, env, ctx) {
     ctx.waitUntil(daily(env));
+    ctx.waitUntil(backup(env));
   },
 };
 
