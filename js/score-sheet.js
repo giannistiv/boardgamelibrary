@@ -161,7 +161,7 @@ function _ssLastFilled(gi, v = _ss.v) {
   }
   return last;
 }
-function _ssReps(gi, g) { return g.rep == null ? 1 : Math.max(g.min || 1, _ss.reps[gi] || 0, _ssRoundTotal(g), _ssLastFilled(gi)); }
+function _ssReps(gi, g) { return g.rep == null ? 1 : Math.max(g.min || 1, _ss.reps[gi] || 0, _ssRoundTotal(g), _ssLastFilled(gi), _ssNamedMax(g)); }
 const _ssCell = (gi, r, ri) => `${gi}.${r}.${ri}`;
 // An expansion's row shows when the play has that expansion, or on "+ Expansion rows";
 // a campaign's unlockable (row.u: Dorfromantik's section E) once the campaign at
@@ -216,6 +216,122 @@ function _ssTotals(names) {
   }
   return { tot: tot.map((x, i) => (zero[i] ? 0 : Math.round(x * 100) / 100)), won, lost, any, filled };
 }
+
+// ── What a round scores: its own name ──
+// The user, 28 Dec 2026: tap a round's title on the sheet and give it the name
+// of what it scores; from then on that game's sheet says that instead of
+// "Round 1", for everyone ("let everyone rename"). One set of names per game
+// (per scenario, where each has its own sheet): roundNames/{game}/{r1} = name.
+// '' is a name taken away (so an older one in the spare store stays gone).
+let _ssNamed = {}, _ssNamedAt = 0;   // game → { r1: name }; when one last changed here
+const SS_NAME_MAX = 40;
+const _ssNamesId = (key, bggId) => (key === 'rounds' ? String(bggId) : String(key).replace(/[^\w-]/g, '_'));
+function _ssNamedOf(key, bggId) { return _ssNamed[_ssNamesId(key, bggId)] || {}; }
+async function loadRoundNames() {
+  if (!FIREBASE_DB) return;
+  const began = Date.now();
+  const { main, spare } = await fbReadBoth('roundNames');
+  if ((!main && !spare) || _ssNamedAt > began) return;   // nothing came, or renamed here meanwhile
+  const all = {};
+  for (const data of [spare || {}, main || {}]) for (const id in data) all[id] = Object.assign(all[id] || {}, data[id]);
+  _ssNamed = all;
+  _ssDraw(false);   // redraws an open sheet if its names changed
+}
+loadRoundNames();
+// A block's round number (a repeating block's r-th, or a "Round N" block's), 0 when it isn't a round.
+const _ssNoOf = (g, r) => (g.rep != null ? r : _ssRoundNo(g));
+const _ssOwnName = (no) => (no && _ssNamedOf(_ss.key, _ss.bggId)[`r${no}`]) || '';
+const _ssRoundName = (no) => _ssOwnName(no) || `${_ssEnd().unit} ${no}`;
+// The last round with a name: the sheet opens with at least that many.
+const _ssNamedMax = (g) => {
+  const by = _ssNamedOf(_ss.key, _ss.bggId);
+  const n = Math.max(0, ...Object.keys(by).filter(k => by[k]).map(k => Number(k.slice(1)) || 0));
+  return g.rep > 0 ? Math.min(g.rep, _ssRoundTotal(g) || g.rep, n) : n;
+};
+// A row's label: a round's row is called what the round is.
+function _ssRowLabel(g, r, row) {
+  const no = _ssNoOf(g, r), l = String(row.l);
+  if (no && g.rows.length === 1 && (/^\{round(Label)?\}$|^Round (\d+|\{round(Label)?\})$/.test(l))) return _ssRoundName(no);
+  return l.replace(/\{round(Label)?\}/g, r);
+}
+const _ssIsTitle = (g, r, row) => !!_ssNoOf(g, r) && g.rows.length === 1 && _ssRowLabel(g, r, row) === _ssRoundName(_ssNoOf(g, r));
+const SS_PENCIL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.2 4.3a1.8 1.8 0 0 1 2.5 0l1 1a1.8 1.8 0 0 1 0 2.5L8.5 19z"/></svg>';
+const _ssTitleBtn = (no) => `<button type="button" class="ss-name" data-ss-name="${no}" title="Name this round after what it scores"><span>${_escapeHtml(_ssRoundName(no))}</span>${SS_PENCIL}</button>`;
+
+// Renaming: a small box at the top of the screen (clear of the keyboard), on
+// its own overlay, so points coming in from other phones don't redraw it away.
+let _ssRn = null;   // { no, key, bggId }
+function _ssRenameOpen(no) {
+  let ov = document.getElementById('ss-rename');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'ss-rename';
+    ov.className = 'acct-overlay ss-rename';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-modal', 'true');
+    ov.setAttribute('aria-labelledby', 'ss-rn-h');
+    document.body.appendChild(ov);
+    ov.addEventListener('click', (e) => { if (e.target === ov || e.target.closest('[data-rn="close"]')) _ssRenameClose(); else if (e.target.closest('[data-rn="clear"]')) _ssRenameSave(''); });
+    ov.addEventListener('submit', (e) => { e.preventDefault(); _ssRenameSave(ov.querySelector('input').value); });
+  }
+  const plain = `${_ssEnd().unit} ${no}`, own = _ssOwnName(no), game = findGameByBggId(_ss.bggId);
+  _ssRn = { no, key: _ss.key, bggId: _ss.bggId };
+  ov.innerHTML = `<form class="acct-sheet ss-rn" novalidate>
+      <h3 id="ss-rn-h">What does ${_escapeHtml(plain.toLowerCase())} score?</h3>
+      <input class="lp-input" type="text" maxlength="${SS_NAME_MAX}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" value="${_escapeHtml(own)}" placeholder="Its name" aria-label="A name for ${_escapeHtml(plain.toLowerCase())}">
+      <p class="ss-rn-say">${game ? `${_escapeHtml(game.name)} shows this name from now on, for everyone.` : 'This game shows this name from now on, for everyone.'}</p>
+      <p class="ss-rn-err" role="alert" hidden></p>
+      <div class="ss-rn-acts"><button type="button" class="ss-second" data-rn="close">Cancel</button><button type="submit" class="lp-save">Save</button></div>
+      ${own ? `<button type="button" class="lp-textbtn" data-rn="clear">Back to &ldquo;${_escapeHtml(plain)}&rdquo;</button>` : ''}
+    </form>`;
+  ov.classList.add('open');
+  ov._navClose = _ssRenameClose;
+  if (typeof navOverlayOpened === 'function') navOverlayOpened('ssrn');
+  const box = ov.querySelector('input');
+  box.focus();   // in the tap itself, so the phone's keyboard comes up
+  box.select();
+}
+function _ssRenameClose() {
+  const ov = document.getElementById('ss-rename');
+  if (!ov || !ov.classList.contains('open')) return;
+  if (document.activeElement && ov.contains(document.activeElement)) document.activeElement.blur();
+  ov.classList.remove('open');
+  ov._navClose = null;
+  _ssRn = null;
+  if (typeof navOverlayClosed === 'function') navOverlayClosed('ssrn');
+}
+async function _ssRenameSave(text) {
+  const rn = _ssRn, ov = document.getElementById('ss-rename');
+  if (!rn || rn.busy) return;
+  const id = _ssNamesId(rn.key, rn.bggId), slot = `r${rn.no}`;
+  let name = String(text || '').replace(/\s+/g, ' ').trim().slice(0, SS_NAME_MAX);
+  if (/^round \d+$/i.test(name) && Number(name.match(/\d+/)[0]) === rn.no) name = '';   // "Round 2" for round 2 is no name
+  if (name === ((_ssNamed[id] || {})[slot] || '')) { _ssRenameClose(); return; }
+  const save = ov.querySelector('.lp-save'), err = ov.querySelector('.ss-rn-err');
+  rn.busy = true;
+  save.disabled = true;
+  save.textContent = 'Saving…';
+  err.hidden = true;
+  try {
+    await fbWrite(`roundNames/${id}/${slot}`, 'PUT', name);
+  } catch (_) {
+    rn.busy = false;
+    save.disabled = false;
+    save.textContent = 'Save';
+    err.textContent = 'It couldn\'t be saved. Check the connection and try again.';
+    err.hidden = false;
+    return;
+  }
+  _ssNamedAt = Date.now();
+  (_ssNamed[id] = _ssNamed[id] || {})[slot] = name;
+  if (_ssLive && _ss && _ss.key === rn.key && _ss.bggId === rn.bggId) {   // the other phones counting along
+    if (_ssLive.data) _ssSet(_ssLive, `/m/${slot}`, name);
+    fbWrite(_ssLivePath(`/m/${slot}`), 'PUT', name, _ssLive.store).catch(() => {});
+  }
+  if (_ssRn === rn) _ssRenameClose();
+  _ssDraw(false);
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && _ssRn) { e.stopImmediatePropagation(); _ssRenameClose(); } }, true);
 
 // ── How each row scores, from the game's rules card (js/rules.js) ──
 // The card's end-of-game lines, and any other line about points, go on top
@@ -291,6 +407,9 @@ function _ssShow() {
     ov.setAttribute('aria-modal', 'true');
     document.body.appendChild(ov);
     ov.addEventListener('click', _ssClick);
+    // a round's title or number tapped while a score is being typed: the box is
+    // left on the click, not before (the sheet grows back then, from under the tap)
+    ov.addEventListener('mousedown', (e) => { if (e.target.closest('[data-ss-name], .ss-rounds [data-ss-go]')) e.preventDefault(); });
     ov.addEventListener('input', _ssInput);
     ov.addEventListener('focusout', (e) => { if (e.target.matches('.ss-in')) { _ssFlush(); ov.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); } });
     // whose box it is, and which row: lit up while it's typed in
@@ -312,6 +431,7 @@ function _ssShow() {
   _ssHow = [];
   _ssRender();
   _ssLoadHints();
+  loadRoundNames();   // the names as they are now: someone may have changed one
   ov.classList.add('open');
   ov._navClose = _ssClose;
   _ssAwake(_ssKind() === 'rounds');
@@ -361,9 +481,10 @@ function _ssRender() {
   for (const { g, gi } of steps ? [] : groups) {
     const reps = _ssReps(gi, g);
     if (!g.rows.some(_ssShows)) continue;   // another map's block (Ticket to Ride)
-    if (g.h) body += `<tr class="ss-h"><th colspan="${cols + 1}">${esc(g.h)}</th></tr>`;
+    const no1 = g.rep == null && g.h ? _ssRoundNo(g) : 0;
+    if (g.h && !(g.rep != null && _ssRoundNo(g))) body += `<tr class="ss-h"><th colspan="${cols + 1}">${no1 ? _ssTitleBtn(no1) : esc(g.h)}</th></tr>`;
     for (let r = 1; r <= reps; r++) {
-      if (g.rep != null && g.rows.length > 1) body += `<tr class="ss-h"><th colspan="${cols + 1}">Round ${r}</th></tr>`;
+      if (g.rep != null && g.rows.length > 1) body += `<tr class="ss-h"><th colspan="${cols + 1}">${_ssTitleBtn(r)}</th></tr>`;
       g.rows.forEach((row, ri) => {
         if (!_ssShows(row)) return;
         const key = _ssCell(gi, r, ri);
@@ -371,18 +492,19 @@ function _ssRender() {
         const worth = typeof row.v === 'number' ? ` <small>${row.neg ? '−' : '+'}${row.v}</small>` : row.v === 'win' ? ' <small>wins</small>' : row.v === 'lose' || row.v === 'zero' ? ' <small>out</small>' : '';
         // a sheet with hints of its own (Dorfromantik's section E) gets no guessed ones
         const hint = row.h || (ownHints ? '' : _ssHint(row.l));
-        const label = `${row.neg && row.t !== 'check' && row.t !== 'radio' ? '<span class="ss-neg">−</span>' : ''}${esc(String(row.l).replace(/\{round(Label)?\}/g, r))}${worth}${
+        const text = _ssRowLabel(g, r, row);
+        const label = `${row.neg && row.t !== 'check' && row.t !== 'radio' ? '<span class="ss-neg">−</span>' : ''}${_ssIsTitle(g, r, row) ? _ssTitleBtn(_ssNoOf(g, r)) : esc(text)}${worth}${
           hint ? `<span class="ss-hint" title="${esc(hint)}">${esc(hint)}</span>` : ''}`;
         body += `<tr class="${row.t === 'stat' ? 'ss-stat' : ''}"><th class="ss-lab" scope="row">${label}</th>${names.map((n, i) => {
           if (row.t === 'check' || row.t === 'radio' || row.t === 'win') {
             const on = !!cell[n];
-            return `<td class="${me(i).trim()}"><button type="button" class="ss-tick${on ? ' on' : ''}" data-ss-tick="${key}" data-p="${i}" aria-pressed="${on}" aria-label="${esc(n)}: ${esc(row.l)}">${on ? '&#10003;' : ''}</button></td>`;
+            return `<td class="${me(i).trim()}"><button type="button" class="ss-tick${on ? ' on' : ''}" data-ss-tick="${key}" data-p="${i}" aria-pressed="${on}" aria-label="${esc(n)}: ${esc(text)}">${on ? '&#10003;' : ''}</button></td>`;
           }
-          return `<td class="${me(i).trim()}"><input class="ss-in" data-ss="${key}" data-p="${i}" value="${esc(cell[n] == null ? '' : cell[n])}" inputmode="decimal" enterkeyhint="next" autocomplete="off" aria-label="${esc(n)}: ${esc(row.l)}"${row.neg || row.t === 'stat' ? ' data-no-minus' : ''}></td>`;
+          return `<td class="${me(i).trim()}"><input class="ss-in" data-ss="${key}" data-p="${i}" value="${esc(cell[n] == null ? '' : cell[n])}" inputmode="decimal" enterkeyhint="next" autocomplete="off" aria-label="${esc(n)}: ${esc(text)}"${row.neg || row.t === 'stat' ? ' data-no-minus' : ''}></td>`;
         }).join('')}</tr>`;
       });
     }
-    if (g.rep != null && (g.rep === 0 || reps < g.rep)) body += `<tr class="ss-more"><td colspan="${cols + 1}"><button type="button" class="lp-textbtn" data-ss-more="${gi}">+ Round ${reps + 1}</button>${reps > Math.max(g.min || 1, _ssRoundTotal(g)) ? ` <button type="button" class="lp-textbtn" data-ss-less="${gi}">Remove round ${reps}</button>` : ''}</td></tr>`;
+    if (g.rep != null && (g.rep === 0 || reps < g.rep)) body += `<tr class="ss-more"><td colspan="${cols + 1}"><button type="button" class="lp-textbtn" data-ss-more="${gi}">+ ${_ssEnd().unit} ${reps + 1}</button>${reps > Math.max(g.min || 1, _ssRoundTotal(g), _ssNamedMax(g)) ? ` <button type="button" class="lp-textbtn" data-ss-less="${gi}">Remove ${_ssEnd().unit.toLowerCase()} ${reps}</button>` : ''}</td></tr>`;
   }
   ov.innerHTML = `<div class="lp-sheet ss-sheet">
       <header class="lp-head">
@@ -408,7 +530,7 @@ function _ssRender() {
   _ssShowTotals();
 }
 // What a redraw depends on (more than the values): a change in it redraws the sheet.
-function _ssShape() { return JSON.stringify([_ss.names, _ss.reps, _ss.opt, _ss.x, _ss.me, !!_ssLive, _ssView(), _ss.page]); }
+function _ssShape() { return JSON.stringify([_ss.names, _ss.reps, _ss.opt, _ss.x, _ss.me, !!_ssLive, _ssView(), _ss.page, _ssNamedOf(_ss.key, _ss.bggId)]); }
 // A name for a narrow column: the first one, with the next one's initial when two share it.
 function _ssShort(n) {
   const first = (x) => String(x).split(/\s+/)[0];
@@ -450,16 +572,16 @@ function _ssToolsHtml() {
 // The rounds view's pages: a repeating block's rounds (as many as were
 // opened, or as there are), a "Round N" block each, then what's left.
 function _ssSteps() {
-  const out = [], unit = _ssEnd().unit;
+  const out = [];
   for (const { g, gi } of _ssGroups(_ss.sheet, _ss.names.length)) {
     const rows = g.rows.map((row, ri) => ({ row, ri })).filter(x => _ssShows(x.row));
     if (!rows.length) continue;
     if (g.rep != null) {
-      const n = Math.max(1, _ssRoundTotal(g), _ss.reps[gi] || 0, _ssLastFilled(gi));
-      for (let r = 1; r <= n; r++) out.push({ g, gi, r, rows, name: `${unit} ${r}`, tag: String(r) });
+      const n = Math.max(1, _ssRoundTotal(g), _ss.reps[gi] || 0, _ssLastFilled(gi), _ssNamedMax(g));
+      for (let r = 1; r <= n; r++) out.push({ g, gi, r, rows, no: r, name: _ssRoundName(r), tag: String(r) });
     } else {
       const no = _ssRoundNo(g);
-      out.push({ g, gi, r: 1, rows, name: no ? `${unit} ${no}` : g.h || rows.map(x => x.row.l).join(', '), tag: no ? String(no) : '&#9733;' });
+      out.push({ g, gi, r: 1, rows, no, name: no ? _ssRoundName(no) : g.h || rows.map(x => x.row.l).join(', '), tag: no ? String(no) : '&#9733;' });
     }
   }
   return out;
@@ -562,9 +684,9 @@ function _ssRoundHtml() {
       </li>`;
   }).join('');
   return `<div class="ss-stick">
-      <div class="ss-title"><h3>${esc(st.name)}</h3>${steps.length > 1 ? `<div class="ss-rounds" role="group" aria-label="The rounds">${steps.map((x, j) => {
+      <div class="ss-title"><h3>${st.no ? _ssTitleBtn(st.no) : esc(st.name)}</h3>${steps.length > 1 ? `<div class="ss-rounds" role="group" aria-label="The rounds">${steps.map((x, j) => {
         const pts = _ssStepPts(x);
-        return `<button type="button" class="${j === k ? 'on' : ''}${pts.some(p => p.has) ? ' in' : ''}" data-ss-go="${j}" aria-label="${esc(x.name)}" aria-current="${j === k}">${x.tag}</button>`;
+        return `<button type="button" class="${j === k ? 'on' : ''}${pts.some(p => p.has) ? ' in' : ''}" data-ss-go="${j}" aria-label="${esc(x.name)}" title="${esc(x.name)}" aria-current="${j === k}">${x.tag}</button>`;
       }).join('')}</div>` : ''}</div>
       ${goal || k ? `<div class="ss-goal-say"><span>${goal}</span>${k ? `<button type="button" class="lp-textbtn" data-ss="sort">${_ssBySeat() ? 'Order: as added' : 'Order: best first'}</button>` : ''}</div>` : ''}
     </div>
@@ -581,13 +703,13 @@ function _ssPlayerHtml() {
   for (const { g, gi } of _ssGroups(_ss.sheet, names.length)) {
     if (!g.rows.some(_ssShows)) continue;
     for (let r = 1; r <= _ssReps(gi, g); r++) {
-      const h = g.rep != null && g.rows.length > 1 ? `Round ${r}` : g.h;
-      body += `<div class="ss-block">${h ? `<div class="ss-block-h">${esc(h)}</div>` : ''}${g.rows.map((row, ri) => {
+      const no = _ssNoOf(g, r), titled = no && (g.h || g.rows.length > 1);
+      body += `<div class="ss-block">${titled ? `<div class="ss-block-h">${_ssTitleBtn(no)}</div>` : g.h ? `<div class="ss-block-h">${esc(g.h)}</div>` : ''}${g.rows.map((row, ri) => {
         if (!_ssShows(row)) return '';
-        const label = String(row.l).replace(/\{round(Label)?\}/g, r);
+        const label = _ssRowLabel(g, r, row);
         const hint = row.h || (ownHints ? '' : _ssHint(row.l));
         const worth = typeof row.v === 'number' ? `${row.neg ? '−' : '+'}${Math.abs(row.v)}` : row.v === 'win' ? 'wins' : row.v === 'lose' || row.v === 'zero' ? 'out' : '';
-        return `<div class="ss-line${row.t === 'stat' ? ' stat' : ''}"><span class="ss-line-l"><b>${row.neg && row.t !== 'check' && row.t !== 'radio' ? '<i class="ss-neg">−</i>' : ''}${esc(label)}${worth ? ` <small>${worth}</small>` : ''}</b>${hint ? `<span class="ss-hint" title="${esc(hint)}">${esc(hint)}</span>` : ''}</span>${
+        return `<div class="ss-line${row.t === 'stat' ? ' stat' : ''}"><span class="ss-line-l"><b>${row.neg && row.t !== 'check' && row.t !== 'radio' ? '<i class="ss-neg">−</i>' : ''}${!titled && _ssIsTitle(g, r, row) ? _ssTitleBtn(no) : esc(label)}${worth ? ` <small>${worth}</small>` : ''}</b>${hint ? `<span class="ss-hint" title="${esc(hint)}">${esc(hint)}</span>` : ''}</span>${
           _ssFieldHtml({ key: _ssCell(gi, r, ri), label: '', row }, i, label)}</div>`;
       }).join('')}</div>`;
     }
@@ -606,6 +728,7 @@ function _ssFootHtml() {
   const esc = _escapeHtml;
   const btn = (attr, text, o = {}) => `<button type="button" class="lp-save" ${attr}${o.off ? ' disabled' : ''}>${text}${o.sub ? `<small>${o.sub}</small>` : ''}</button>`;
   const small = (attr, text) => `<button type="button" class="ss-second" ${attr}>${text}</button>`;
+  const cut = (t) => (t.length > 20 ? `${t.slice(0, 19).trim()}…` : t);   // a long name, on one line
   const done = (o) => btn('data-ss="done"', _ss.join ? 'Done' : 'Done: put the totals in', o);
   if (_ssView() !== 'steps') return done();
   if (_ssKind() === 'cats') {
@@ -620,11 +743,11 @@ function _ssFootHtml() {
   if (!st) return done();
   let last = k;
   steps.forEach((x, j) => { if (j > k && _ssStepPts(x).some(p => p.has)) last = j; });
-  if (last > k) return btn(`data-ss-go="${last}"`, `Back to ${esc(steps[last].name)}`);   // an earlier round, being put right
+  if (last > k) return btn(`data-ss-go="${last}"`, `Back to ${esc(cut(steps[last].name))}`);   // an earlier round, being put right
   const pts = _ssStepPts(st), any = pts.some(p => p.has), blank = _ss.names.filter((_, i) => !pts[i].has);
   const sub = any && blank.length ? `${blank.length > 2 ? `${blank.length} players` : blank.map(n => esc(_ssShort(n))).join(' and ')} left blank: counted as 0` : '';
   const ahead = k < steps.length - 1;
-  const on = ahead ? [`data-ss-go="${k + 1}"`, `Next: ${esc(steps[k + 1].name)}`]
+  const on = ahead ? [`data-ss-go="${k + 1}"`, `Next: ${esc(cut(steps[k + 1].name))}`]
     : st.g.rep != null && (st.g.rep === 0 || st.r < st.g.rep) ? ['data-ss="more"', `Next: ${esc(_ssEnd().unit)} ${st.r + 1}`] : null;
   if (_ss.join) return small('data-ss="done"', 'Close') + (on ? btn(...on) : '');
   const t = _ssAfter(steps, k + 1), low = _ssLowWins(), to = _ssEnd().to, total = _ssRoundTotal(st.g);
@@ -721,13 +844,14 @@ function _ssNextBox(el) {
 function _ssClick(e) {
   const ov = document.getElementById('ss-overlay');
   if (e.target === ov) { _ssClose(); return; }
-  const b = e.target.closest('[data-ss], [data-ss-tick], [data-ss-more], [data-ss-less], [data-ss-me], [data-ss-go], [data-ss-view], [data-ss-zero]');
+  const b = e.target.closest('[data-ss], [data-ss-tick], [data-ss-more], [data-ss-less], [data-ss-me], [data-ss-go], [data-ss-view], [data-ss-zero], [data-ss-name]');
   if (!b) {   // anywhere on a player's row: their box
     const row = e.target.closest('.ss-row:not(.multi), .ss-line');
     const box = row && !e.target.closest('label') && row.querySelector('.ss-in');
     if (box) box.focus();
     return;
   }
+  if (b.dataset.ssName) { _ssRenameOpen(Number(b.dataset.ssName)); return; }
   if (b.dataset.ssGo != null) { _ssGo(Number(b.dataset.ssGo)); return; }
   if (b.dataset.ssView) {
     try { localStorage.setItem(SS_VIEW_KEY, JSON.stringify({ ..._ssPref(), [_ssKind()]: b.dataset.ssView })); } catch (_) {}
@@ -829,7 +953,8 @@ function _ssDone() {
 
 // ── Counting together ──
 // sheets/{code} = { g: game, k: sheet, n: [names], v: { "0_1_2": { p0: value } },
-// r: { g0: rounds }, o, x: [expansions], h: who logs it, at }. Firebase keys
+// r: { g0: rounds }, m: { r1: a round renamed meanwhile }, o, x: [expansions],
+// h: who logs it, at }. Firebase keys
 // can't hold a dot, so a cell "0.1.2" goes up as "0_1_2", and a player as
 // their seat (p0, p1…). Each change goes up on its own (one player's cell), so
 // phones typing at once don't overwrite each other; the stream brings the
@@ -1019,6 +1144,10 @@ function _ssApplyRemote() {
     _ss.x = (Array.isArray(d.x) ? d.x : Object.values(d.x || {})).map(Number);
     _ss.opt = !!d.o;
   }
+  if (d.m) {   // rounds renamed on another phone
+    const id = _ssNamesId(_ss.key, _ss.bggId);
+    _ssNamed[id] = Object.assign({}, _ssNamed[id], d.m);
+  }
   // on the last round, and another begins on another phone: on to it
   const at = _ss.page != null && _ssKind() === 'rounds' ? _ssSteps().length : 0;
   const typing = document.activeElement && document.activeElement.matches && document.activeElement.matches('#ss-overlay .ss-in') ? document.activeElement : null;
@@ -1054,9 +1183,15 @@ function _ssDraw(full) {
   if (full || _ss.drawn !== _ssShape()) {
     const wrap = ov.querySelector('.ss-wrap');
     const keep = wrap ? wrap.scrollTop : 0;
+    const box = document.activeElement && ov.contains(document.activeElement) && document.activeElement.matches('.ss-in') ? { ...document.activeElement.dataset } : null;
     _ssRender();
     const w = ov.querySelector('.ss-wrap');
     if (w) w.scrollTop = keep;
+    const again = box && ov.querySelector(`.ss-in[data-ss="${box.ss}"][data-p="${box.p}"]`);
+    if (again) {   // still typing: the same box, at its end
+      again.focus({ preventScroll: true });
+      try { again.setSelectionRange(again.value.length, again.value.length); } catch (_) {}
+    }
     if (_ssLive && _ssLive.host) _ssLiveQr();
     return;
   }
@@ -1142,15 +1277,22 @@ function scoreSheetUnpack(str, sc) {
 }
 // A saved sheet as points by category: { row: { player: points } }, rounds of
 // the same row added up; outright wins, stats-only rows and numbered rounds
-// (the rounds sheet) left out. For the game pages (js/play-extras.js).
-function scoreSheetBreakdown(str, sc) {
+// (the rounds sheet) left out. Rounds named after what they score count under
+// that name, and then the numbered ones beside them as "Other rounds", so the
+// shares are still of the whole score. For the game pages (js/play-extras.js).
+function scoreSheetBreakdown(str, sc, bggId) {
   const s = scoreSheetUnpack(str, sc);
   if (!s) return null;
-  const out = {};
+  const out = {}, named = _ssNamedOf(s.key, bggId);
+  let anyNamed = false;
   for (const key in s.v) {
-    const [gi, , ri] = key.split('.').map(Number);
+    const [gi, r, ri] = key.split('.').map(Number);
     const row = ((s.sheet.g[gi] || {}).rows || [])[ri];
-    if (!row || row.t === 'win' || row.t === 'stat' || /\{round/.test(row.l)) continue;
+    if (!row || row.t === 'win' || row.t === 'stat') continue;
+    const g = s.sheet.g[gi], numbered = /\{round/.test(row.l);
+    const own = g.rows.length === 1 && (numbered || _ssRoundNo(g)) ? named[`r${_ssNoOf(g, r)}`] || '' : '';
+    if (own) anyNamed = true;
+    const label = own || (numbered ? 'Other rounds' : row.l);
     for (const n in s.v[key]) {
       const val = s.v[key][n];
       let x;
@@ -1159,10 +1301,11 @@ function scoreSheetBreakdown(str, sc) {
         x = Math.abs(row.v);
       } else x = _ssNum(val);
       if (row.neg) x = -Math.abs(x);
-      const c = out[row.l] || (out[row.l] = {});
+      const c = out[label] || (out[label] = {});
       c[n] = Math.round(((c[n] || 0) + x) * 100) / 100;
     }
   }
+  if (!anyNamed) delete out['Other rounds'];
   return Object.keys(out).length ? out : null;
 }
 

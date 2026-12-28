@@ -40,7 +40,7 @@ function playExpansionsOf(bggId, p) {
 }
 // A play's points by category: { category: { player: points } }, or null.
 function playPointsOf(bggId, p) {
-  if (p.mp) return p.ss && typeof scoreSheetBreakdown === 'function' ? scoreSheetBreakdown(p.ss, p.sc) : null;
+  if (p.mp) return p.ss && typeof scoreSheetBreakdown === 'function' ? scoreSheetBreakdown(p.ss, p.sc, bggId) : null;
   if (p.pts || p.det) return p.pts || null;
   const e = _pxFind(bggId, p);
   if (!e || !e.ss) return null;

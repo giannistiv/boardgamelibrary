@@ -49,8 +49,9 @@ async function loadAllRatings() {
 // Buttons & Bugs campaigns (js/buttons-bugs-campaign.js) and the Dungeon
 // Crawler Carl: Unstoppable campaigns and Arcade runs (js/dcc-campaign.js:
 // dcc/camps, dcc/arcade) wait here, and so do the Dorfromantik campaigns
-// (js/dorf-campaign.js, 14 Dec 2026).
-const FB_SPARE = { bbCampaigns: '_bglBbCampaigns', dcc: '_bglDcc', dorfCampaigns: '_bglDorf' };
+// (js/dorf-campaign.js, 14 Dec 2026) and the score sheets' round names
+// (js/score-sheet.js, 29 Dec 2026).
+const FB_SPARE = { bbCampaigns: '_bglBbCampaigns', dcc: '_bglDcc', dorfCampaigns: '_bglDorf', roundNames: '_bglRoundNames' };
 const _fbDenied = new Set();   // nodes that refused a write this session: go straight to the spare
 function _fbRoot(path) { return path.split('/')[0]; }
 function _fbSpare(path) {

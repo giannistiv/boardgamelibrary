@@ -1831,6 +1831,22 @@
   .ss-rounds button.on{border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent-2)}
   .ss-title{display:flex;align-items:center;justify-content:space-between;gap:0.9rem;min-height:40px}
   .ss-title h3{flex:0 0 auto;max-width:70%;margin:0;font-family:var(--font-display);font-size:1.4rem;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+  /* a round's title: tap it to name the round after what it scores */
+  .ss-name{display:inline-flex;align-items:center;gap:0.4rem;max-width:100%;min-height:40px;margin:0;padding:0;border:none;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;text-align:left;cursor:pointer}
+  .ss-name > span{min-width:0;overflow-wrap:anywhere}
+  .ss-name svg{flex:0 0 auto;width:15px;height:15px;fill:none;stroke:var(--accent-2);stroke-width:2;stroke-linejoin:round}
+  .ss-title .ss-name{min-height:44px}
+  .ss-title .ss-name svg{width:18px;height:18px}
+  .ss-lab .ss-name{width:100%}
+  .ss-rename{z-index:9600}
+  .ss-rn{margin:0;gap:0.75rem}
+  .ss-rn h3{margin:0;font-family:var(--font-display);font-size:1.2rem;line-height:1.25}
+  .ss-rn p{margin:0;font-size:0.82rem;line-height:1.4;color:var(--text-3)}
+  .ss-rn .ss-rn-err{color:var(--loss)}
+  .ss-rn-acts{display:flex;gap:0.6rem}
+  .ss-rn-acts .lp-save{flex:1 1 0;min-width:0}
+  .ss-rn-acts .lp-save:disabled{opacity:0.6}
+  .ss-rn > .lp-textbtn{align-self:flex-start;min-height:40px}
   .ss-goal-say{display:flex;align-items:center;justify-content:space-between;gap:0.8rem;min-height:1.7rem;font-size:0.78rem;color:var(--text-3)}
   .ss-goal-say .lp-textbtn{font-size:0.78rem}
   .ss-list{list-style:none;margin:0;padding:0.55rem 0.9rem 0;display:flex;flex-direction:column;gap:0.4rem}
