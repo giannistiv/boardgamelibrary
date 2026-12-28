@@ -30,24 +30,32 @@ function _escapeHtml(str) {
 
 // A player's chip in a play's score line (winner star, name, score, role).
 // Shared by the game modal's play history and Explore's recent plays.
-function _playScoreChipHtml(s) {
-  const cls = s.w ? ' winner' : '';
-  const trophy = s.w ? '<span class="trophy">&#9733;</span>' : '';
+// lost: nobody won the play, so everyone in it (but a Storyteller) is in red.
+function _playScoreChipHtml(s, lost) {
+  const red = lost && !s.w && !isNoResultSeat(s);
+  const cls = s.w ? ' winner' : red ? ' lost' : '';
+  const trophy = s.w ? '<span class="trophy">&#9733;</span>' : red ? '<span class="trophy">&#9760;&#65038;</span>' : '';
   const score = s.s ? ` (${s.s})` : '';
   const roleHtml = s.r ? `<span class="play-role">${s.r}</span>` : '';
   return `<span class="play-score${cls}"><span class="play-player"><span class="play-player-name">${trophy}${s.n}${score}</span>${roleHtml}</span></span>`;
 }
 
 // A play's players: in their teams when it was played in teams (sc[].tm).
-function _playScoresHtml(sc) {
-  if (!(sc || []).some(s => s && s.tm)) return (sc || []).map(_playScoreChipHtml).join('');
+function _playScoresHtml(sc, lost) {
+  const chip = (s) => _playScoreChipHtml(s, lost);
+  if (!(sc || []).some(s => s && s.tm)) return (sc || []).map(chip).join('');
   const teams = new Map();
   for (const s of sc) { const t = String(s.tm || ''); if (!teams.has(t)) teams.set(t, []); teams.get(t).push(s); }
   // numbered teams in order; named ones (Blood on the Clocktower's Good and Evil) the winners first
   const named = (t) => !!t && !/^\d+$/.test(t);
   const won = (list) => list.some(s => s && s.w) ? 0 : 1;
   return [...teams.entries()].sort((a, b) => (named(a[0]) && named(b[0]) ? won(a[1]) - won(b[1]) : 0) || (a[0] || '9').localeCompare(b[0] || '9'))
-    .map(([t, list]) => `<span class="play-team${named(t) ? ' play-team-' + _escapeHtml(t.toLowerCase()) : ''}">${t ? `<span class="play-team-n">${named(t) ? '' : 'Team '}${_escapeHtml(t)}</span>` : ''}${list.map(_playScoreChipHtml).join('')}</span>`).join('');
+    .map(([t, list]) => `<span class="play-team${named(t) ? ' play-team-' + _escapeHtml(t.toLowerCase()) : ''}">${t ? `<span class="play-team-n">${named(t) ? '' : 'Team '}${_escapeHtml(t)}</span>` : ''}${list.map(chip).join('')}</span>`).join('');
+}
+// A play the whole table lost: no winner, in a game (and a play) that has one.
+function _playLost(play, bggId) {
+  const sc = (play && play.sc) || [];
+  return sc.length > 0 && !sc.some(s => s && s.w) && !isNoResultPlay(play, bggId);
 }
 
 // ── Filter helpers ──
@@ -266,6 +274,8 @@ function dmyDateField(inp) {
   inp.addEventListener('input', show);
   inp.addEventListener('change', show);
   inp.addEventListener('blur', show);
+  // a field in a part that opens later (Log a play's day) has no place until then
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (inp.offsetHeight) show(); }).observe(inp);
   inp.addEventListener('click', () => { try { if (inp.showPicker) inp.showPicker(); } catch (_) {} });
   requestAnimationFrame(show);
 }

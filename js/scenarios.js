@@ -49,7 +49,7 @@ const SCEN_STS_BOSSES = [
 ];
 const SCEN_DIFF_NAME = { easy: 'Easy', medium: 'Medium', hard: 'Hard', extreme: 'Extreme' };
 // "Mission 5", "Scenario 5", "Chapter 5": BG Stats files don't agree on the word, the number is what counts
-const SCEN_NUM = /^(?:mission|scenario|campaign|chapter|adventure|case|episode|quest|year)\s*0*(\d{1,3}(?:\.\d+)?)$/i;
+const SCEN_NUM = /^(?:mission|scenario|campaign|chapter|adventure|case|episode|quest|year|game)\s*0*(\d{1,3}(?:\.\d+)?)$/i;
 // The word a game's plays number their scenarios with, if they do ("Chapter" in "Chapter 4").
 function _scWordOf(bggId) {
   const count = {};

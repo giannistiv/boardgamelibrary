@@ -58,6 +58,7 @@ let _exPressAt = 0;            // when a long press started picking (the tap tha
 const EX_PRESS_MS = 480;
 let _explorePlaysWho = (() => { try { return localStorage.getItem('bgl-plays-who') === 'mine' ? 'mine' : 'all'; } catch (_) { return 'all'; } })();   // Latest plays: everyone's or yours
 
+const EX_GROUP_LINES = 5;   // Latest plays: a card's lines before "3 more"
 function showGamesView() {
   const container = document.getElementById('games-view');
 
@@ -111,8 +112,36 @@ function showGamesView() {
   };
 
   // ── Library → Find a game: search and filters across every catalogue ──
-  const buildGamesTab = () => `${buildGameBrowserHtml()}
-      <div id="games-curated" class="stats-player-sub gb-idle">Type a name to find a game: the ones on your shelves and in your plays first, then all of BoardGameGeek. Or open Filters to browse by players, time, weight and more.</div>`;
+  // Before a search there's something to pick from (the user, 28 Dec 2026: the
+  // page opened empty): your own games you haven't played, or not for long, and
+  // what the group has been playing without you.
+  const buildFindIdeas = () => {
+    const viewer = typeof _navPlayer === 'function' ? _navPlayer() : null;
+    if (!viewer) return '';
+    const last = {}, lately = {};
+    const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return _exDay(d.getTime()); };
+    const recent = day(90), long = day(270);
+    for (const p of allPlays) {
+      const id = p.game.bggId;
+      if ((p.sc || []).some(s => s && s.n === viewer)) { if (!last[id] || p.date > last[id]) last[id] = p.date; }
+      else if (p.date >= recent) lately[id] = (lately[id] || 0) + 1;
+    }
+    const own = (typeof _gnOwned === 'function' ? [..._gnOwned()] : []).filter(id => id > 0).map(id => findGameByBggId(id)).filter(g => g && !isExpansion(g) && !(typeof isBggExpansion === 'function' && isBggExpansion(g.bggId)));
+    const rate = (g) => Number(g.rating || g.bggRating) || 0;
+    const never = own.filter(g => !last[g.bggId]).sort((a, b) => rate(b) - rate(a) || String(a.name).localeCompare(b.name));
+    const old = own.filter(g => last[g.bggId] && last[g.bggId] < long).sort((a, b) => last[a.bggId].localeCompare(last[b.bggId]));
+    const group = Object.keys(lately).filter(id => !last[id]).sort((a, b) => lately[b] - lately[a]).map(id => findGameByBggId(id)).filter(Boolean);
+    const part = (title, list, sub) => (list.length ? `<div class="stats-section fi-part"><div class="stats-section-title">${title}</div>
+        <div class="fi-grid">${list.slice(0, 6).map(g => `<button type="button" class="fi-tile" data-bgg-id="${g.bggId}"><img src="images/${g.bggId}.jpg" alt="" loading="lazy" onerror="__imgFallback(this, ${g.bggId})"><b>${_escapeHtml(g.name)}</b><span>${sub(g)}</span></button>`).join('')}</div></div>` : '');
+    return part('Yours, not played yet', never, g => (g.players ? `${g.players} players` : ''))
+      + part('Not played for a long time', old, g => _fmtDateShort(last[g.bggId]))
+      + part('Your group plays, you haven&rsquo;t', group, g => `${lately[g.bggId]} play${lately[g.bggId] !== 1 ? 's' : ''} lately`);
+  };
+  const buildGamesTab = () => {
+    const ideas = buildFindIdeas();
+    return `${buildGameBrowserHtml()}
+      <div id="games-curated">${ideas || '<div class="stats-player-sub gb-idle">Type a name to find a game: the ones on your shelves and in your plays first, then all of BoardGameGeek. Or open Filters to browse by players, time, weight and more.</div>'}</div>`;
+  };
 
   // ── Group → Stats: the most played, the newest ratings, when and where ──
   const buildCuratedHtml = () => {
@@ -199,18 +228,6 @@ function showGamesView() {
 
   // ── Stats sub-tab ──
   const buildStatsTab = () => {
-    const playRowHtml = (p) => {
-      const scoresHtml = _playScoresHtml(p.sc);
-      const boardHtml = p.b ? `<span class="stats-recent-result">&nbsp;&middot; &#9876; ${p.b}</span>` : '';
-      return `<div class="stats-recent-play" data-bgg-id="${p.game.bggId}">
-        <div class="stats-recent-top">
-          <span class="stats-recent-game">${p.game.name}</span>
-          <span class="stats-recent-date">${_fmtDateShort(p.date)}</span>
-        </div>
-        <div class="play-scores" style="margin-top:0.3rem">${scoresHtml}</div>
-        ${boardHtml}
-      </div>`;
-    };
     return `
       <div class="stats-section"><div class="chart-row">${buildPieHtml(allDays, totalPlays, 'Play Days')}${buildPieHtml(allLocs, totalPlays, 'Locations', 5)}</div></div>
       ${buildCuratedHtml()}`;
@@ -222,20 +239,58 @@ function showGamesView() {
   const playsWho = me && _explorePlaysWho === 'mine' ? 'mine' : 'all';
   const shownPlays = playsWho === 'mine' ? allPlays.filter(isMine) : allPlays;
   const buildPlaysTab = () => {
-    const playRowHtml = (p, i) => {
-      const scoresHtml = _playScoresHtml(p.sc);
-      const boardHtml = p.b ? `<span class="stats-recent-result">&nbsp;&middot; &#9876; ${_escapeHtml(p.b)}</span>` : '';
-      const img = p.game.bggId >= 0 ? `<img class="ex-play-img" src="images/${p.game.bggId}.jpg" alt="" loading="lazy" onerror="__imgFallback(this, ${p.game.bggId})">` : '<span class="ex-play-img"></span>';
-      const on = _exSel && _exSel.has(p.play);
-      return `<div class="stats-recent-play ex-play${_exSel ? ' ex-picking' : ''}${on ? ' ex-picked' : ''}" data-bgg-id="${p.game.bggId}" data-ex-i="${i}"${_exSel ? ` role="checkbox" aria-checked="${!!on}"` : ''}>
-        ${_exSel ? '<span class="ex-check" aria-hidden="true"></span>' : ''}${img}
-        <div class="ex-play-main">
-          <div class="stats-recent-top">
+    const imgOf = (p) => (p.game.bggId >= 0 ? `<img class="ex-play-img" src="images/${p.game.bggId}.jpg" alt="" loading="lazy" onerror="__imgFallback(this, ${p.game.bggId})">` : '<span class="ex-play-img"></span>');
+    const topOf = (p) => `<div class="stats-recent-top">
             <span class="stats-recent-game">${_escapeHtml(p.game.name)}</span>
             <span class="stats-recent-date">${_fmtDateShort(p.date)}</span>
-          </div>
+          </div>`;
+    const playRowHtml = (p, i) => {
+      const scoresHtml = _playScoresHtml(p.sc, _playLost(p.play, p.game.bggId));
+      const boardHtml = p.b ? `<div class="stats-recent-result">&#9876; ${_escapeHtml(p.b)}</div>` : '';
+      const on = _exSel && _exSel.has(p.play);
+      return `<div class="stats-recent-play ex-play${_exSel ? ' ex-picking' : ''}${on ? ' ex-picked' : ''}" data-bgg-id="${p.game.bggId}" data-ex-i="${i}"${_exSel ? ` role="checkbox" aria-checked="${!!on}"` : ''}>
+        ${_exSel ? '<span class="ex-check" aria-hidden="true"></span>' : ''}${imgOf(p)}
+        <div class="ex-play-main">
+          ${topOf(p)}
           <div class="play-scores" style="margin-top:0.3rem">${scoresHtml}</div>
           ${boardHtml}
+        </div>
+      </div>`;
+    };
+    // The same game more than once in a day at the same table: one card, a line
+    // a play (the user, 28 Dec 2026: Kitchen Rush four times filled the screen).
+    // While picking plays for BG Stats each one is a row of its own.
+    const namesOf = (p) => (p.sc || []).map(s => s && s.n).filter(Boolean);
+    const groupPlays = (list) => {
+      const out = [];
+      list.forEach((p, i) => {
+        const names = namesOf(p);
+        const g = _exSel ? null : out.find(x => x.p.date === p.date && x.p.game.bggId === p.game.bggId && names.some(n => x.names.has(n)));
+        if (g) { g.plays.push([p, i]); names.forEach(n => g.names.add(n)); } else out.push({ p, names: new Set(names), plays: [[p, i]] });
+      });
+      return out;
+    };
+    const groupHtml = (g) => {
+      if (g.plays.length === 1) return playRowHtml(...g.plays[0]);
+      const table = (p) => namesOf(p).slice().sort().join('|');
+      const same = g.plays.every(([p]) => table(p) === table(g.p));
+      const line = ([p, i], k) => {
+        const lost = _playLost(p.play, p.game.bggId), sc = p.sc || [];
+        const all = sc.length > 0 && sc.every(s => s.w || isNoResultSeat(s)) && sc.some(s => s.w);
+        // the whole table won or lost together: said once; otherwise who won, and the scores
+        const plain = same && !sc.some(s => s.s || s.r || s.tm) && (all || lost);
+        return `<div class="ex-line"${k >= EX_GROUP_LINES ? ' hidden' : ''} data-ex-i="${i}">${p.b ? `<span class="ex-line-b">${_escapeHtml(p.b)}</span>` : ''}${plain
+          ? `<span class="play-score ${all ? 'winner' : 'lost'}"><span class="trophy">${all ? '&#9733;' : '&#9760;&#65038;'}</span>${all ? 'Won' : 'Lost'}</span>`
+          : `<span class="play-scores">${_playScoresHtml(sc, lost)}</span>`}</div>`;
+      };
+      const more = g.plays.length - EX_GROUP_LINES;
+      return `<div class="stats-recent-play ex-play" data-bgg-id="${g.p.game.bggId}">
+        ${imgOf(g.p)}
+        <div class="ex-play-main">
+          ${topOf(g.p)}
+          <div class="ex-group-who">${g.plays.length} plays${same ? ` &middot; ${namesOf(g.p).map(_escapeHtml).join(', ')}` : ''}</div>
+          ${g.plays.map(line).join('')}
+          ${more > 0 ? `<button type="button" class="lp-textbtn" data-ex-lines>${more} more</button>` : ''}
         </div>
       </div>`;
     };
@@ -263,7 +318,7 @@ function showGamesView() {
       ${_exSel ? '<div class="ex-pick-hint">Tap the plays to pick them. They go to BG Stats together, in one file.</div>'
         : shownPlays.length && typeof bgsSendPlays === 'function' && _exUsesBgs() ? '<div class="ex-pick-hint">Press and hold a play to pick several for BG Stats.</div>' : ''}
       <div class="stats-section">
-        ${shownPlays.slice(0, _explorePlaysShown).map(playRowHtml).join('') || '<div class="stats-player-sub gb-empty">No plays of yours yet. Log one and it shows here.</div>'}
+        ${groupPlays(shownPlays.slice(0, _explorePlaysShown)).map(groupHtml).join('') || '<div class="stats-player-sub gb-empty">No plays of yours yet. Log one and it shows here.</div>'}
         ${shownPlays.length > _explorePlaysShown ? `<button type="button" class="gb-more" id="ex-plays-more">Show more</button>` : ''}
       </div>${bar}`;
   };
@@ -303,6 +358,11 @@ function showGamesView() {
     try { localStorage.setItem('bgl-plays-who', _explorePlaysWho); } catch (_) {}
     showGamesView();
   }));
+  container.querySelectorAll('[data-ex-lines]').forEach(b => b.addEventListener('click', (e) => {
+    e.stopPropagation();   // not a tap on the card
+    b.parentElement.querySelectorAll('.ex-line[hidden]').forEach(x => { x.hidden = false; });
+    b.remove();
+  }));
   if (_exploreTab === 'campaigns') wireCampaignsTab(container);
 
   // Latest plays: picking plays for BG Stats
@@ -334,7 +394,7 @@ function showGamesView() {
 
   // Latest plays: press and hold a play to start picking, with it picked
   if (_exploreTab === 'plays' && typeof bgsSendPlays === 'function') {
-    container.querySelectorAll('.ex-play[data-ex-i]').forEach(el => {
+    container.querySelectorAll('[data-ex-i]').forEach(el => {
       let timer = null, at = null;
       const stop = () => { clearTimeout(timer); timer = null; };
       el.addEventListener('pointerdown', (e) => {

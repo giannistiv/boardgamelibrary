@@ -242,6 +242,7 @@ function _lpRenderPlaces() {
     + `<button type="button" class="lp-place lp-place-else" data-lp-place="" aria-expanded="${!!_lp.placeOpen}">${chips.length ? 'Somewhere else' : 'Type a place'}</button>`;
   const other = document.getElementById('lp-place-other');
   if (other) other.hidden = !_lp.placeOpen;
+  _lpRenderSum();
 }
 function _lpPickPlace(l) {
   const inp = document.getElementById('lp-l');
@@ -343,9 +344,11 @@ function _lpRenderSugg() {
   const { crews, people, day } = _lpSuggest();
   _lpCrews = crews;
   const face = (n) => `<span class="lp-avatar" aria-hidden="true">${avatarInner(n)}</span>`;
+  const inPlay = new Set(_lp.sc.map(p => p.n.toLowerCase()));
+  const left = (c) => c.names.filter(n => !inPlay.has(n.toLowerCase()));   // the ones not at the table yet
   box.innerHTML = crews.map((c, i) => `<button type="button" class="lp-crew" data-lp-crew="${i}">
-      <span class="lp-crew-faces">${c.names.slice(0, 3).map(face).join('')}</span>
-      <span class="lp-crew-names"><b>${esc(c.names.length > 4 ? c.names.slice(0, 3).join(', ') + ` +${c.names.length - 3}` : c.names.join(', '))}</b>
+      <span class="lp-crew-faces">${left(c).slice(0, 3).map(face).join('')}</span>
+      <span class="lp-crew-names"><b>${esc(left(c).length > 4 ? left(c).slice(0, 3).join(', ') + ` +${left(c).length - 3}` : left(c).join(', '))}</b>
         <span>${c.sameDay ? (day === _lpPlayDay() ? 'Earlier today' : 'Same day') : `${c.plays} plays together`}</span></span>
       <span class="lp-crew-add" aria-hidden="true">+</span>
     </button>`).join('')
@@ -386,6 +389,7 @@ function logPlayWith(o) {
   const last = _lpLastSitting();
   _lp = { id: null, bggId: Number(o.bggId), date: (last && last.date) || _lpPlayDay(), time: _lpNow(), d: '', lenSet: false, l: '', b: o.b || '', c: o.c || '',
     sc: (o.names || []).map(n => ({ n, s: '', w: known && o.won, r: roles[n] || '', tm: '' })), roles: Object.values(roles).some(Boolean), teams: false,
+    step: o.step || ((o.names || []).length > 1 ? 'result' : 'who'),
     gameWon: known && !o.won, winSet: known, x: [], tab: o.tab || '', after: typeof o.after === 'function' ? o.after : null };
   _lp.l = o.l || (last && last.l) || _lpPlaces()[0] || '';
   _lp.placeAuto = !(o.l || (last && last.l));
@@ -405,24 +409,8 @@ function logPlayAgain(bggId, idx) {
     b: play.b || '', c: '', sc, roles: sc.some(s => s.r), teams: sc.some(s => s.tm), gameWon: false,
     x: typeof playExpansionsOf === 'function' ? playExpansionsOf(Number(bggId), play) : [] };
   _lp.l = play.l || _lpPlaces()[0] || '';
+  _lp.step = 'result';
   _lpShow();
-}
-// Your last few plays, one per game and group: the picks at the top of a new log.
-function _lpRecentCombos() {
-  const me = _navPlayer();
-  if (!me) return [];
-  const mine = [];
-  for (const id in PLAY_HISTORY) PLAY_HISTORY[id].forEach((p, i) => { if (p.sc.some(s => s.n === me)) mine.push({ id: Number(id), i, p }); });
-  mine.sort((x, y) => String(y.p.t || y.p.date).localeCompare(String(x.p.t || x.p.date)));
-  const seen = new Set(), out = [];
-  for (const m of mine) {
-    const key = m.id + '|' + m.p.sc.map(s => s.n).sort().join(',');
-    if (seen.has(key) || !findGameByBggId(m.id)) continue;
-    seen.add(key);
-    out.push(m);
-    if (out.length === 3) break;
-  }
-  return out;
 }
 function logPlayEdit(id) {
   const p = manualPlaysCache[id];
@@ -449,21 +437,16 @@ function _lpEl() {
       if (e.key !== 'Enter') return;
       if (e.target.id === 'lp-pname') { e.preventDefault(); _lpAddPlayer(); }
       else if (e.target.id === 'lp-gq') { e.preventDefault(); _lpGameSearch(); }
+      else if (e.target.id === 'lp-pan-in') { e.preventDefault(); _lpRoleTyped(); }
       // Return in a field puts the keyboard away; only Save saves (the user, 28 Nov
       // 2026: a place typed and Return saved the play half-edited, before the day)
       else if (e.target.matches('input:not([type=checkbox]):not([type=radio])')) { e.preventDefault(); e.target.blur(); }
     });
-    ov.addEventListener('submit', (e) => { e.preventDefault(); _lpSave(); });
-    // tapping an empty character field brings its choices back
-    ov.addEventListener('focusin', (e) => { if (e.target.classList.contains('lp-role') && !e.target.value.trim()) _lpRoleChipsFor(e.target); });
+    ov.addEventListener('submit', (e) => { e.preventDefault(); if (_lp.step === 'result') _lpSave(); else _lpGoStep(_lp.step === 'game' ? 'who' : 'result'); });
     ov.addEventListener('input', (e) => {
       if (e.target.classList.contains('lp-score')) {
         const p = _lp.sc[Number(e.target.closest('.lp-prow').dataset.i)];
         if (p) { p.s = e.target.value.trim(); _lpAutoWinner(); }
-        return;
-      }
-      if (e.target.classList.contains('lp-role')) {   // typed: the one-tap characters step aside; emptied, they're back
-        _lpRoleChipsFor(e.target);
         return;
       }
       const n = e.target.closest('[data-sc-num]');
@@ -476,7 +459,8 @@ function _lpEl() {
     });
     ov.addEventListener('change', (e) => {
       if (e.target.id === 'lp-l') { e.target.value = _lpPlaceName(e.target.value); _lpRenderPlaces(); }
-      if (e.target.id === 'lp-date' || e.target.id === 'lp-l') { _lpRenderSugg(); return; }
+      if (e.target.id === 'lp-d') { _lp.d = e.target.value; _lpRenderSum(); return; }
+      if (e.target.id === 'lp-date' || e.target.id === 'lp-l') { _lpRenderSugg(); _lpRenderSum(); return; }
       const s = e.target.closest('[data-sc]');
       if (!s) return;
       if (s.value) _lp.pick[s.dataset.sc] = s.value; else delete _lp.pick[s.dataset.sc];
@@ -502,75 +486,75 @@ function _lpDraftHtml() {
           <button type="button" class="lp-textbtn" data-lp="undraft">Throw it away</button>
         </section>`;
 }
+// One screen after the other (the user, 28 Dec 2026: the form had "too much
+// information and too little space"): the game, who played, then the result
+// with a line a player. They're parts of one form (data-on says on which
+// screens each shows), so every field is there whichever screen is up.
+// Changing a play, logging one again and a campaign's next game start on the
+// result. Each screen has its own history entry, so the phone's back button
+// goes one screen back instead of losing the play.
+const LP_STEPS = [['game', 'Game'], ['who', 'Who'], ['result', 'Result']];
 function _lpShow() {
   const ov = _lpEl();
   const esc = _escapeHtml;
-  ov.innerHTML = `<form class="lp-sheet" novalidate>
+  _lp.step = !_lp.bggId ? 'game' : _lp.step || (_lp.id || _lp.ss ? 'result' : 'who');
+  _lp.details = false;
+  ov.innerHTML = `<form class="lp-sheet lp-form" data-step="${_lp.step}" novalidate>
       <header class="lp-head">
-        <span class="lp-headside"></span>
+        <button type="button" class="lp-close lp-back" data-lp="back" aria-label="Back">&lsaquo;</button>
         <div class="lp-title">${_lp.id ? 'Edit the play' : 'Log a play'}</div>
         <button type="button" class="lp-close" data-lp="close" aria-label="Close">&times;</button>
       </header>
+      <nav class="lp-steps" id="lp-steps" aria-label="Steps"></nav>
       <div class="lp-body">
-        ${_lpDraftHtml()}
-        ${!_lp.id && !_lp.bggId && _lpRecentCombos().length ? `<section class="lp-part">
-          <h3 class="lp-h">Play it again</h3>
-          <div class="lp-again-list">${_lpRecentCombos().map(m => {
-            const g = findGameByBggId(m.id);
-            const others = m.p.sc.map(s => s.n).filter(n => n !== _navPlayer());
-            return `<button type="button" class="lp-gpick" data-lp-again="${m.id}|${m.i}">
-              <img class="lp-gcover" src="images/${m.id}.jpg" alt="" loading="lazy" onerror="__imgFallback(this, ${m.id})">
-              <span class="lp-gname"><b>${esc(g.name)}</b><span>${others.length ? 'with ' + esc(others.slice(0, 3).join(', ')) + (others.length > 3 ? ` +${others.length - 3}` : '') : 'solo'} &middot; ${_fmtDateShort(m.p.date)}</span></span>
-              <span class="lp-again-ico" aria-hidden="true">&#8635;</span>
-            </button>`;
-          }).join('')}</div>
-        </section>` : ''}
-        <section class="lp-part">
-          <h3 class="lp-h">Game</h3>
-          <div id="lp-game"></div>
-          <div id="lp-handoff"></div>
-          <div id="lp-exp" class="lp-exp" hidden></div>
+        <div data-on="game" class="lp-part lp-draftbox">${_lpDraftHtml()}</div>
+        <section class="lp-part" data-on="game">
+          <div id="lp-game" class="lp-part"></div>
         </section>
-        <section class="lp-part" id="lp-scen-part" hidden>
-          <h3 class="lp-h">Scenario</h3>
-          <div id="lp-scen" class="lp-scen"></div>
-          <div class="lp-hint" id="lp-scen-hint" hidden>The next one for you, from your plays so far.</div>
-        </section>
-        <section class="lp-part">
-          <h3 class="lp-h">When and where</h3>
+        <div id="lp-sum" data-on="who result"></div>
+        <section class="lp-part lp-when" id="lp-when" data-on="who result" hidden>
           <label class="lp-field"><span>Day</span><input class="lp-input" type="date" id="lp-date" value="${esc(_lp.date)}" max="${_lpToday()}" required></label>
           <div class="lp-field"><span id="lp-l-label">Where</span>
             <div id="lp-places" class="lp-places" role="group" aria-labelledby="lp-l-label"></div>
             <div id="lp-place-other" hidden><input class="lp-input" id="lp-l" value="${esc(_lp.l)}" maxlength="80" placeholder="Somebody's home, a café…" aria-labelledby="lp-l-label" enterkeyhint="done"></div>
           </div>
           <div id="lp-len" class="lp-len"></div>
+          <button type="button" class="lp-textbtn lp-othergame" data-lp="game">Another game&hellip;</button>
         </section>
-        <section class="lp-part">
-          <div class="lp-hrow"><h3 class="lp-h">Players</h3><span class="lp-hbtns" id="lp-hbtns"></span></div>
-          <div id="lp-ssbtn" class="lp-ssrow" hidden></div>
-          <div class="lp-all">
-            <button type="button" class="lp-chip" data-lp="allwon"><span aria-hidden="true">&#9733;</span> Everyone won</button>
-            <button type="button" class="lp-chip" data-lp="alllost"><span aria-hidden="true">&#9760;&#65038;</span> Everyone lost</button>
-          </div>
-          <div id="lp-players" class="lp-players"></div>
+        <div id="lp-handoff" data-on="who"></div>
+        <section class="lp-part" data-on="who">
+          <h3 class="lp-h" id="lp-table-h">At the table</h3>
+          <div id="lp-table" class="lp-table"></div>
+          <h3 class="lp-h">Add with one tap</h3>
           <div id="lp-sugg" class="lp-sugg" hidden></div>
           <div class="lp-addp">
-            <input class="lp-input" id="lp-pname" placeholder="Add a player" maxlength="60" enterkeyhint="done">
+            <input class="lp-input" id="lp-pname" placeholder="Someone else" aria-label="Add a player" maxlength="60" enterkeyhint="done">
             <button type="button" class="lp-btn" data-lp="addp">Add</button>
           </div>
-          <div class="lp-hint">Tap &#9733; for each winner.</div>
         </section>
-        <details class="lp-part lp-more"${_lp.b || _lp.c ? ' open' : ''}>
+        <section class="lp-part" id="lp-scen-part" data-on="result" hidden>
+          <div id="lp-scen" class="lp-scen"></div>
+          <div class="lp-hint" id="lp-scen-hint" hidden>The next one for you, from your plays so far.</div>
+        </section>
+        <section class="lp-part" data-on="result">
+          <div id="lp-all" class="lp-all"></div>
+          <div id="lp-players" class="lp-players"></div>
+          <div class="lp-tools"><div id="lp-ssbtn" class="lp-ssrow" hidden></div><span id="lp-deal"></span><span class="lp-hbtns" id="lp-hbtns"></span></div>
+          <div id="lp-exp" class="lp-exp" hidden></div>
+        </section>
+        <details class="lp-part lp-more" data-on="result"${_lp.b || _lp.c ? ' open' : ''}>
           <summary class="lp-h" id="lp-more-h">Scenario and notes</summary>
           <label class="lp-field"><span id="lp-b-label">Scenario, map or variant</span><input class="lp-input" id="lp-b" value="${esc(_lp.b)}" maxlength="300" autocomplete="off"></label>
           <label class="lp-field"><span>Notes</span><textarea class="lp-input" id="lp-c" rows="3" maxlength="1000">${esc(_lp.c)}</textarea></label>
         </details>
-        ${_lp.id ? '<button type="button" class="lp-textbtn lp-del" data-lp="delete">Delete this play</button>' : ''}
+        ${_lp.id ? '<button type="button" class="lp-textbtn lp-del" data-lp="delete" data-on="result">Delete this play</button>' : ''}
       </div>
       <footer class="lp-foot">
         <div class="acct-msg lp-msg" id="lp-msg" hidden></div>
-        <button type="submit" class="lp-save">${_lp.id ? 'Save the changes' : 'Save the play'}</button>
+        <button type="submit" class="lp-save" id="lp-go"></button>
       </footer>
+      <div class="lp-pan-bg" id="lp-pan-bg" data-lp="panclose" hidden></div>
+      <div class="lp-pan" id="lp-pan" role="group" hidden></div>
     </form>`;
   _lpRenderGame();
   _lpRenderPlayers();
@@ -591,10 +575,77 @@ function _lpShow() {
     _lpOpen = true;
     ov.classList.add('open');
     ov._navClose = _lpClose;
-    if (typeof navOverlayOpened === 'function') navOverlayOpened('lp');
+    history.pushState({ ...navEntry('lp'), lpHist: [_lp.step] }, '');
+  } else if (_lpHist().length) {   // another play in the open form (a score sheet picked up again)
+    history.replaceState({ ...history.state, lpHist: [..._lpHist().slice(0, -1), _lp.step] }, '');
   }
-  const body = ov.querySelector('.lp-body');
-  if (body) body.scrollTop = 0;
+  _lpSetStep(_lp.step);
+}
+// The screens gone through so far, the one on show last (kept in the entry).
+function _lpHist() {
+  const s = history.state;
+  return s && s.bgl === 'lp' && Array.isArray(s.lpHist) ? s.lpHist : [];
+}
+let _lpMoving = 0;   // going back is not instant: a second tap meanwhile waits
+function _lpGoStep(step) {
+  if (!_lp || step === _lp.step || Date.now() < _lpMoving) return;
+  if (step !== 'game' && !_lp.bggId) return;
+  if (step === 'result' && !_lp.sc.length) { _lpSay('Add the players.'); return; }
+  _lpSyncPlayers();
+  const h = _lpHist(), k = h.lastIndexOf(step);
+  _lpSetStep(step);
+  if (k >= 0 && k < h.length - 1) { _lpMoving = Date.now() + 500; history.go(k - (h.length - 1)); }
+  else history.pushState({ ...navEntry('lp'), lpHist: [...h, step] }, '');
+}
+window.addEventListener('popstate', (e) => {
+  _lpMoving = 0;
+  const h = e.state && e.state.bgl === 'lp' ? e.state.lpHist : null;
+  if (!_lpOpen || !_lp || !Array.isArray(h) || !h.length) return;
+  const step = h[h.length - 1];
+  if (step !== _lp.step) { _lpSyncPlayers(); _lpSetStep(step); }
+});
+function _lpSetStep(step) {
+  const form = document.querySelector('#lp-overlay .lp-form');
+  if (!form) return;
+  if (form.contains(document.activeElement)) document.activeElement.blur();
+  _lp.step = step;
+  form.dataset.step = step;
+  _lpPanClose();
+  _lpSay('');
+  _lpRenderSteps();
+  _lpRenderSum();
+  if (step === 'result') _lpRenderPlayers();
+  form.querySelector('.lp-body').scrollTop = 0;
+}
+function _lpRenderSteps() {
+  const box = document.getElementById('lp-steps'), go = document.getElementById('lp-go');
+  if (!box || !go) return;
+  const at = LP_STEPS.findIndex(x => x[0] === _lp.step);
+  const can = { game: true, who: !!_lp.bggId, result: !!_lp.bggId && _lp.sc.length > 0 };
+  box.innerHTML = LP_STEPS.map(([k, label], i) => `<button type="button" class="lp-step${i === at ? ' on' : i < at ? ' ok' : ''}" data-lp-step="${k}"${i === at ? ' aria-current="step"' : ''}${can[k] ? '' : ' disabled'}>${i < at ? '<span class="lp-step-ok" aria-hidden="true">&#10003;&#65038;</span>' : ''}${label}</button>`).join('');
+  const back = document.querySelector('#lp-overlay .lp-back');
+  if (back) back.style.visibility = at > 0 ? '' : 'hidden';
+  go.textContent = _lp.step === 'game' ? 'Next: who played' : _lp.step === 'who' ? 'Next: the result' : _lp.id ? 'Save the changes' : 'Save the play';
+  go.hidden = _lp.step === 'game' && !_lp.bggId;   // tapping a game goes on by itself
+  go.closest('.lp-foot').hidden = go.hidden;
+}
+// The game, the day, the place and the length in one line; Change opens them.
+function _lpRenderSum() {
+  const box = document.getElementById('lp-sum');
+  if (!box || !_lp.bggId) return;
+  const esc = _escapeHtml;
+  const g = findGameByBggId(_lp.bggId) || (_lpPicked && _lpPicked.id === _lp.bggId ? _lpPicked : { name: `Game #${_lp.bggId}` });
+  const val = (id, k) => { const e = document.getElementById(id); return String((e ? e.value : _lp[k]) || '').trim(); };
+  const date = val('lp-date', 'date'), place = val('lp-l', 'l'), set = _lp.lenSet ? Number(val('lp-d', 'd')) || 0 : 0, est = set ? 0 : _lpEstimate();
+  const day = !/^\d{4}-\d{2}-\d{2}$/.test(date) ? '' : date === _lpToday() ? 'Today' : _lpNextDay(date) === _lpToday() ? 'Yesterday' : _fmtDateShort(date);
+  const line = [day, place, set ? `${set} min` : est ? `about ${fmtPlayTime(est)}` : ''].filter(Boolean).map(esc).join(' &middot; ');
+  box.innerHTML = `<button type="button" class="lp-gamecard" data-lp="details" aria-expanded="${!!_lp.details}" aria-controls="lp-when">
+      <img class="lp-gcover" src="images/${_lp.bggId}.jpg" alt="" data-img="${esc(g.urlImage || g.img || '')}" onerror="__myLibImg(this)">
+      <span class="lp-gname"><b>${esc(g.name)}</b><span>${line}</span></span>
+      <span class="lp-textbtn">${_lp.details ? 'Done' : 'Change'}</span>
+    </button>`;
+  const when = document.getElementById('lp-when');
+  if (when) when.hidden = !_lp.details;
 }
 function _lpClose() {
   const ov = document.getElementById('lp-overlay');
@@ -603,7 +654,8 @@ function _lpClose() {
   if (typeof scoreSheetEnd === 'function') scoreSheetEnd();   // a sheet counted together is over
   ov.classList.remove('open');
   ov._navClose = null;
-  if (typeof navOverlayClosed === 'function') navOverlayClosed('lp');
+  const n = _lpHist().length;   // closed from inside: every screen's entry goes with it
+  if (n) history.go(-n);
 }
 
 // The game: the one picked, or a search for one (run by the Search button).
@@ -618,23 +670,12 @@ function _lpRenderGame() {
   _lpRenderSugg();   // the people who play this game come up
   _lpRenderSheetBtn();
   _lpRenderExp();
-  if (_lp.bggId) {
-    const g = findGameByBggId(_lp.bggId) || (_lpPicked && _lpPicked.id === _lp.bggId ? _lpPicked : { name: `Game #${_lp.bggId}` });
-    const sub = [g.year, g.players ? `${g.players} players` : ''].filter(Boolean).join(' &middot; ');
-    box.innerHTML = `<div class="lp-gamecard">
-        <img class="lp-gcover" src="images/${_lp.bggId}.jpg" alt="" data-img="${esc(g.urlImage || g.img || '')}" onerror="__myLibImg(this)">
-        <div class="lp-gname"><b>${esc(g.name)}</b>${sub ? `<span>${sub}</span>` : ''}</div>
-        <button type="button" class="lp-textbtn" data-lp="game">Change</button>
-      </div>`;
-    _lpRenderScen();
-    return;
-  }
   _lpRenderScen();
   box.innerHTML = `<div class="lp-gsearch">
       <input type="search" class="lp-input" id="lp-gq" placeholder="A game's name" autocomplete="off" enterkeyhint="search">
       <button type="button" class="lp-btn lp-btn-main" data-lp="gsearch">Search</button>
     </div>
-    <div class="lp-hint" id="lp-ghint"></div>
+    <div class="lp-hint" id="lp-ghint" aria-live="polite"></div>
     <div class="lp-gresults" id="lp-gresults"></div>`;
   _lpGameList(null);
   if (typeof _loadHot === 'function' && (typeof _hot === 'undefined' || !_hot)) _loadHot().catch(() => {});
@@ -712,16 +753,23 @@ function _lpGameSearch() {
 }
 let _lpList = [], _lpSeq = 0;   // the games on show, and which search they came from
 function _lpGameList(q) {
-  if (!q) { _lpShowGames(_lpRecentGames(), _lpRecentGames().length ? 'Your games and the ones you played lately:' : 'Type a game\'s name and tap Search.'); return; }
+  if (!q) { const mine = _lpRecentGames(); _lpShowGames(mine, mine.length ? 'Played lately' : 'Type a game\'s name and tap Search.', true); return; }
   const seq = ++_lpSeq;
   searchGames(q, (list, state) => { if (seq === _lpSeq) _lpShowGames(list, searchHint(q, list, state)); });
 }
-function _lpShowGames(list, hintText) {
+// Before a search, covers to tap (the ones played lately); a search's results as rows.
+function _lpShowGames(list, hintText, covers) {
   const box = document.getElementById('lp-gresults');
   const hint = document.getElementById('lp-ghint');
   if (!box) return;
   _lpList = list;
-  if (hint) hint.textContent = hintText;
+  if (hint) { hint.textContent = hintText; hint.classList.toggle('lp-h', !!covers && list.length > 0); }
+  box.classList.toggle('lp-ggrid', !!covers);
+  if (covers) {
+    box.innerHTML = list.map(g => `<button type="button" class="lp-gtile${g.id === _lp.bggId ? ' on' : ''}" data-lp-game="${g.id}">
+      <img src="images/${g.id}.jpg" alt="" loading="lazy" data-img="${_escapeHtml(g.img || '')}" onerror="__myLibImg(this)"><b>${_escapeHtml(g.name)}</b></button>`).join('');
+    return;
+  }
   box.innerHTML = list.slice(0, 40).map(g => `<button type="button" class="lp-gpick" data-lp-game="${g.id}">
       <img class="lp-gcover" src="images/${g.id}.jpg" alt="" loading="lazy" data-img="${_escapeHtml(g.img || '')}" onerror="__myLibImg(this)">
       <span class="lp-gname"><b>${_escapeHtml(g.name)}</b><span>${gameRowMeta(g)}</span></span>
@@ -745,6 +793,10 @@ function _lpEstimate() {
   } catch (_) { return 0; }
 }
 function _lpRenderLen() {
+  _lpRenderLenBox();
+  _lpRenderSum();
+}
+function _lpRenderLenBox() {
   const box = document.getElementById('lp-len');
   if (!box) return;
   if (_lp.lenSet) {
@@ -765,8 +817,6 @@ function _lpSyncPlayers() {
     if (!p) return;
     const sIn = row.querySelector('.lp-score');
     if (sIn) p.s = sIn.value.trim();
-    const r = row.querySelector('.lp-role');
-    if (r) p.r = r.value.trim();
   });
   const d = document.getElementById('lp-d');
   if (d) _lp.d = d.value;
@@ -775,28 +825,52 @@ function _lpRenderPlayers() {
   const box = document.getElementById('lp-players');
   if (!box) return;
   const esc = _escapeHtml;
-  const lost = _lp.gameWon && _lp.sc.length && !_lp.sc.some(p => p.w);
+  const none = isNoResultGame(_lp.bggId);   // nobody wins it (Dorfromantik): no stars
+  const lost = !none && _lp.gameWon && _lp.sc.length > 0 && !_lp.sc.some(p => p.w);
   const st = STORYTELLER_GAMES.get(Number(_lp.bggId));   // a seat that neither wins nor loses
-  // the winner: a star by the name (the user, 15 Nov 2026: "Winner?" was too long)
-  box.innerHTML = (_lp.sc.map((p, i) => `<div class="lp-prow${p.w ? ' won' : ''}" data-i="${i}">
-      <div class="lp-pmain">
-        <span class="lp-avatar" aria-hidden="true">${avatarInner(p.n)}</span>
-        <span class="lp-pn">${esc(p.n)}</span>
-        ${st && isNoResultSeat(p) ? '' : `<button type="button" class="lp-star${p.w ? ' on' : ''}" data-lp-win="${i}" aria-pressed="${p.w}" aria-label="${esc(p.n)} won" title="${p.w ? 'Won' : 'Tap if they won'}">&#9733;</button>`}
-        <button type="button" class="lp-x" data-lp-del="${i}" aria-label="Remove ${esc(p.n)}">&times;</button>
-      </div>
-      ${_lp.scores === false && !st ? '' : `<div class="lp-pscore">
-        ${_lp.scores === false ? '' : `<input class="lp-input lp-score" value="${esc(p.s)}" placeholder="Score" maxlength="40" inputmode="decimal" aria-label="${esc(p.n)}'s score">`}
-        ${st ? `<button type="button" class="lp-win lp-st${isNoResultSeat(p) ? ' on' : ''}" data-lp-st="${i}" aria-pressed="${isNoResultSeat(p)}" title="Plays, but neither wins nor loses">${esc(st)}</button>` : ''}
-      </div>`}
-      ${_lp.teams ? `<div class="lp-teams">${_lpTeamNos().map(t => `<button type="button" class="lp-tchip${String(p.tm) === t ? ' on' : ''}" data-lp-team="${i}|${t}" aria-pressed="${String(p.tm) === t}">Team ${t}</button>`).join('')}</div>` : ''}
-      ${_lp.roles ? `<input class="lp-input lp-role" value="${esc(p.r || '')}" placeholder="Character, faction, colour…" maxlength="120" aria-label="${esc(p.n)}'s character">${_lpRoleChips(i)}` : ''}
-    </div>`).join('') || '<div class="lp-hint">Add the players below.</div>')
-    + (lost ? '<div class="lp-gamewon">&#9760;&#65038; The game won</div>' : '')
-    + (_lpRoleDeck() && _lp.sc.length ? `<button type="button" class="lp-textbtn lp-deal" data-lp-deal>&#127922; ${_lp.sc.some(p => p.r && !isNoResultSeat(p)) ? `Deal the ${_lpRoleDeck().what} again` : `Random ${_lpRoleDeck().what}`}</button>` : '');
+  // a line each: who (and their character), the score, and the winner's star
+  // by the name (the user, 15 Nov 2026: "Winner?" was too long). Everyone
+  // lost: every line red (28 Dec 2026: a note under them was out of sight).
+  box.innerHTML = _lp.sc.map((p, i) => {
+    const out = !!st && isNoResultSeat(p), red = lost && !out;
+    const who = `<span class="lp-pn">${esc(p.n)}</span>`;
+    return `<div class="lp-prow${p.w ? ' won' : ''}${red ? ' lost' : ''}" data-i="${i}">
+      <span class="lp-avatar" aria-hidden="true">${avatarInner(p.n)}</span>
+      ${_lp.roles && !out ? `<button type="button" class="lp-pwho" data-lp-pan="${i}" aria-label="${esc(p.n)}: ${p.r ? `${esc(p.r)}, change it` : `pick a ${esc(_lpRoleWord())}`}">${who}<span class="lp-prole${p.r ? '' : ' no'}">${p.r ? esc(p.r) : `+ ${esc(_lpRoleWord())}`}</span></button>` : `<span class="lp-pwho">${who}</span>`}
+      ${_lp.teams ? `<button type="button" class="lp-tchip${p.tm ? ' on' : ''}" data-lp-team="${i}" aria-label="${esc(p.n)}: ${p.tm ? `team ${esc(p.tm)}` : 'no team'}, tap for the next">${p.tm ? `Team ${esc(p.tm)}` : 'Team?'}</button>` : ''}
+      ${st && (out || !_lp.sc.some(isNoResultSeat)) ? `<button type="button" class="lp-win lp-st${out ? ' on' : ''}" data-lp-st="${i}" aria-pressed="${out}" title="Plays, but neither wins nor loses">${esc(st)}</button>` : ''}
+      ${_lp.scores === false ? '' : `<input class="lp-input lp-score" value="${esc(p.s)}" placeholder="&ndash;" maxlength="40" inputmode="decimal" aria-label="${esc(p.n)}'s score">`}
+      ${out || none ? '' : `<button type="button" class="lp-star${p.w ? ' on' : ''}" data-lp-win="${i}" aria-pressed="${p.w}" aria-label="${esc(p.n)} ${red ? 'lost; tap if they won' : 'won'}" title="${p.w ? 'Won' : red ? 'Lost' : 'Tap if they won'}">${red ? '&#9760;&#65038;' : '&#9733;'}</button>`}
+    </div>`;
+  }).join('') || '<div class="lp-hint">Nobody yet: add them under Who.</div>';
+  const deal = document.getElementById('lp-deal'), d = _lpRoleDeck();
+  if (deal) deal.innerHTML = d && _lp.sc.length ? `<button type="button" class="lp-textbtn" data-lp-deal>&#127922; ${_lp.sc.some(p => p.r && !isNoResultSeat(p)) ? `Deal the ${d.what} again` : `Random ${d.what}`}</button>` : '';
+  _lpRenderTable();
   _lpRenderSugg();
   _lpRenderSheetBtn();
   if (_lp.bggId) _lpAutoWinner();   // a player gone or added: the stars follow the scores
+  _lpRenderAll();
+  _lpRenderSteps();
+}
+// Who's at the table so far, on the Who screen.
+function _lpRenderTable() {
+  const box = document.getElementById('lp-table'), h = document.getElementById('lp-table-h');
+  if (!box) return;
+  const esc = _escapeHtml;
+  if (h) h.textContent = _lp.sc.length ? `At the table · ${_lp.sc.length}` : 'At the table';
+  box.innerHTML = _lp.sc.map((p, i) => `<span class="lp-who-chip lp-in"><span class="lp-avatar" aria-hidden="true">${avatarInner(p.n)}</span><span class="lp-in-n">${esc(p.n)}</span><button type="button" class="lp-x" data-lp-del="${i}" aria-label="Remove ${esc(p.n)}">&times;</button></span>`).join('')
+    || '<div class="lp-hint">Nobody yet. Tap the people below.</div>';
+}
+// Everyone won / Everyone lost, lit up when that's how it stands.
+function _lpRenderAll() {
+  const box = document.getElementById('lp-all');
+  if (!box) return;
+  const seats = _lp.sc.filter(p => !isNoResultSeat(p));
+  box.hidden = isNoResultGame(_lp.bggId) || !seats.length;
+  const won = seats.length > 0 && seats.every(p => p.w), lost = _lp.gameWon && !seats.some(p => p.w);
+  const solo = seats.length === 1;
+  box.innerHTML = `<button type="button" class="lp-chip${won ? ' won' : ''}" data-lp="allwon" aria-pressed="${won}"><span aria-hidden="true">&#9733;</span> ${solo ? 'Won' : 'Everyone won'}</button>
+    <button type="button" class="lp-chip${lost ? ' lost' : ''}" data-lp="alllost" aria-pressed="${lost}"><span aria-hidden="true">&#9760;&#65038;</span> ${solo ? 'Lost' : 'Everyone lost'}</button>`;
 }
 // Characters dealt at random (the user, 7 Dec 2026: 7 Wonders Architects,
 // then "the other games too, but not those that need a combination of fields
@@ -885,16 +959,19 @@ function _lpDealRoles() {
   let k = 0;
   for (const p of _lp.sc) if (!isNoResultSeat(p)) p.r = deck[k++ % deck.length];
   _lp.roles = true;
-  const rb = document.querySelector('#lp-overlay [data-lp="roles"]');
-  if (rb) rb.textContent = 'Hide characters';
+  _lpRenderHeadBtns();
   _lpRenderPlayers();
 }
-// Characters in one tap (the user, 6 Nov 2026): the ones this game has been
-// played with, the player's own most used first, then everyone's; a character
-// someone else in the play has already is left out.
-function _lpRoleChips(i) {
-  const p = _lp.sc[i];
-  if (!p || p.r || !_lp.bggId) return '';
+// Characters in one tap (the user, 6 Nov 2026), from a panel that comes up for
+// one player at a time and goes on to the next one without (28 Dec 2026: the
+// fields and chips under every name took the whole screen). The player's own
+// most used first, then everyone's; one somebody else has is greyed out.
+const LP_ROLE_ONE = { species: 'species', heroes: 'hero', classes: 'class' };
+function _lpRoleWord() {
+  const d = _lp.bggId ? _lpRoleDeck() : null, what = (d && d.what) || LP_ROLE_WHAT[Number(_lp.bggId)] || 'characters';
+  return LP_ROLE_ONE[what] || what.replace(/s$/, '');
+}
+function _lpRoleList(p) {
   const st = STORYTELLER_GAMES.get(Number(_lp.bggId));
   const all = new Map(), theirs = new Map();
   for (const q of PLAY_HISTORY[_lp.bggId] || []) {
@@ -905,28 +982,64 @@ function _lpRoleChips(i) {
       if (s.n === p.n) theirs.set(r, (theirs.get(r) || 0) + 1);
     }
   }
-  const taken = new Set(_lp.sc.map(q => q.r).filter(Boolean));
-  const list = [...all.keys()].filter(r => !taken.has(r))
-    .sort((a, b) => (theirs.get(b) || 0) - (theirs.get(a) || 0) || all.get(b) - all.get(a)).slice(0, 12);
-  return list.length ? `<div class="lp-rchips">${list.map(r => `<button type="button" class="lp-rchip" data-lp-role="${i}" data-role="${_escapeHtml(r)}">${_escapeHtml(r)}</button>`).join('')}</div>` : '';
+  const deck = _lpRoleDeck();
+  const low = new Set(), out = [];
+  const add = (r) => { const k = r.toLowerCase(); if (!low.has(k)) { low.add(k); out.push(r); } };
+  if (deck) deck.list.forEach(add);
+  // (a list taken from the plays has every spelling as one already: only the combinations are missing)
+  for (const r of all.keys()) if (!deck || LP_ROLE_DECKS[_lp.bggId] || /[／/+&]/.test(r)) add(r);
+  const n = (m, r) => m.get(r) || 0;
+  return out.sort((a, b) => n(theirs, b) - n(theirs, a) || n(all, b) - n(all, a)).slice(0, 40);
 }
-// A character field's choices: hidden while something's typed in it, back
-// when it's emptied or tapped empty (the user, 29 Nov 2026: a choice removed
-// and the field tapped again should offer the choices again).
-function _lpRoleChipsFor(input) {
-  const row = input && input.closest('.lp-prow');
-  const p = row && _lp && _lp.sc[Number(row.dataset.i)];
+function _lpPanOpen(i, chain) {
+  const pan = document.getElementById('lp-pan'), bg = document.getElementById('lp-pan-bg'), p = _lp.sc[i];
+  if (!pan || !p) return;
+  _lpSyncPlayers();
+  const esc = _escapeHtml, word = _lpRoleWord();
+  const has = new Map(_lp.sc.filter((q, k) => k !== i && q.r).map(q => [q.r.toLowerCase(), q.n]));
+  const list = _lpRoleList(p);
+  if (p.r && !list.some(r => r.toLowerCase() === p.r.toLowerCase())) list.unshift(p.r);
+  const free = list.filter(r => !has.has(r.toLowerCase())), taken = list.filter(r => has.has(r.toLowerCase()));
+  const tile = (r) => { const by = has.get(r.toLowerCase()), on = !!p.r && r.toLowerCase() === p.r.toLowerCase();
+    return `<button type="button" class="lp-rtile${on ? ' on' : ''}" data-lp-role="${i}" data-role="${esc(r)}"${by ? ' disabled' : ''} aria-pressed="${on}">${esc(r)}${by ? `<small>${esc(by)}</small>` : ''}</button>`; };
+  _lp.pan = { i, chain: !!chain };
+  pan.innerHTML = `<div class="lp-pan-top"><span class="lp-avatar" aria-hidden="true">${avatarInner(p.n)}</span><b>${esc(p.n)}</b>
+      ${p.r ? `<button type="button" class="lp-textbtn" data-lp="panclear">No ${esc(word)}</button>` : ''}<button type="button" class="lp-textbtn" data-lp="panclose">Done</button></div>
+    ${list.length ? `<div class="lp-rtiles">${free.map(tile).join('')}${taken.map(tile).join('')}</div>` : ''}
+    <div class="lp-addp"><input class="lp-input" id="lp-pan-in" placeholder="${list.length ? 'Type another' : 'Character, faction, colour…'}" aria-label="${esc(p.n)}'s ${esc(word)}" maxlength="120" enterkeyhint="done" autocomplete="off"><button type="button" class="lp-btn" data-lp="panset">Set</button></div>`;
+  pan.setAttribute('aria-label', `${p.n}: pick a ${word}`);
+  pan.hidden = bg.hidden = false;
+  _lpPanFit();
+  if (!list.length) document.getElementById('lp-pan-in').focus();   // nothing to tap: they asked to type one
+}
+function _lpPanClose() {
+  if (_lp) _lp.pan = null;
+  for (const id of ['lp-pan', 'lp-pan-bg']) { const e = document.getElementById(id); if (e) e.hidden = true; }
+}
+// The panel stays above the phone's keyboard, which covers the page without shrinking it.
+function _lpPanFit() {
+  const pan = document.getElementById('lp-pan'), vv = window.visualViewport;
+  if (!pan || pan.hidden || !vv) return;
+  const under = Math.max(0, pan.parentElement.getBoundingClientRect().bottom - (vv.offsetTop + vv.height));
+  pan.style.bottom = `${Math.round(under)}px`;
+  pan.style.maxHeight = `${Math.round(Math.min(vv.height * 0.72, vv.height - 60))}px`;
+}
+if (window.visualViewport) { window.visualViewport.addEventListener('resize', _lpPanFit); window.visualViewport.addEventListener('scroll', _lpPanFit); }
+// One picked: on to the next player without one, or done.
+function _lpRoleSet(i, r) {
+  _lpSyncPlayers();
+  const p = _lp.sc[i];
   if (!p) return;
-  const typed = input.value.trim();
-  let chips = input.parentElement.querySelector('.lp-rchips');
-  if (!typed) {
-    p.r = '';
-    if (!chips) {
-      input.insertAdjacentHTML('afterend', _lpRoleChips(Number(row.dataset.i)));
-      chips = input.parentElement.querySelector('.lp-rchips');
-    }
-  }
-  if (chips) chips.hidden = !!typed;
+  const fresh = !p.r || (_lp.pan && _lp.pan.chain);
+  p.r = r;
+  _lpRenderPlayers();
+  const n = _lp.sc.length;
+  const next = r && fresh ? Array.from({ length: n - 1 }, (_, k) => (i + 1 + k) % n).find(k => !_lp.sc[k].r) : undefined;
+  if (next == null) _lpPanClose(); else _lpPanOpen(next, true);
+}
+function _lpRoleTyped() {
+  const v = ((document.getElementById('lp-pan-in') || {}).value || '').trim();
+  if (v && _lp.pan) _lpRoleSet(_lp.pan.i, v);
 }
 // Teams 1, 2, and one more than the highest in use (up to 4).
 function _lpTeamNos() {
@@ -977,8 +1090,9 @@ function _lpApplyFit() {
 function _lpRenderHeadBtns() {
   const box = document.getElementById('lp-hbtns');
   if (!box || !_lp) return;
+  const deck = _lp.bggId ? _lpRoleDeck() : null, what = (deck && deck.what) || LP_ROLE_WHAT[Number(_lp.bggId)] || 'characters';
   box.innerHTML = `${_lp.scores === false ? '<button type="button" class="lp-textbtn" data-lp="scores">+ Scores</button>' : ''}${
-    _lp.teamsFit !== false || _lp.teams ? `<button type="button" class="lp-textbtn" data-lp="teams">${_lp.teams ? 'No teams' : '+ Teams'}</button>` : ''}<button type="button" class="lp-textbtn" data-lp="roles">${_lp.roles ? 'Hide characters' : '+ Characters'}</button>`;
+    _lp.teamsFit !== false || _lp.teams ? `<button type="button" class="lp-textbtn" data-lp="teams">${_lp.teams ? 'No teams' : '+ Teams'}</button>` : ''}<button type="button" class="lp-textbtn" data-lp="roles">${_lp.roles ? `Hide ${what}` : `+ ${what[0].toUpperCase()}${what.slice(1)}`}</button>`;
 }
 
 // ── Games with a logger of their own (the user, 15 Nov 2026: the nice screen
@@ -1065,7 +1179,7 @@ function _lpRenderSheetBtn() {
   if (!box) return;
   const s = typeof scoreSheetFor === 'function' ? scoreSheetFor(_lp.bggId) : null;
   box.hidden = !s || !_lp.sc.length || (s.key === 'rounds' && _lp.scores === false);
-  box.innerHTML = box.hidden ? '' : `<button type="button" class="lp-chip lp-ssbtn" data-lp="sheet"><span aria-hidden="true">&#9638;</span> ${
+  box.innerHTML = box.hidden ? '' : `<button type="button" class="lp-ssbtn" data-lp="sheet"><span aria-hidden="true">&#9638;</span> ${
     scoreSheetFilled() ? 'Back to the score sheet' : s.key === 'rounds' ? 'Score it round by round' : 'Score sheet'}</button>`;
 }
 // The best score gets the star as the scores are typed (the user, 6 Nov 2026:
@@ -1090,10 +1204,10 @@ function _lpAutoWinner() {
     const btn = row.querySelector('[data-lp-win]');
     if (!p) return;
     row.classList.toggle('won', p.w);
+    row.classList.remove('lost');
     if (btn) { btn.classList.toggle('on', p.w); btn.setAttribute('aria-pressed', String(p.w)); btn.title = p.w ? 'Won' : 'Tap if they won'; }
   });
-  const gw = document.querySelector('#lp-players .lp-gamewon');
-  if (gw) gw.remove();
+  _lpRenderAll();
 }
 
 function _lpAddPlayer() {
@@ -1122,7 +1236,7 @@ function _lpSay(text) {
 async function _lpClick(e) {
   const ov = document.getElementById('lp-overlay');
   if (e.target === ov) { _lpClose(); return; }
-  const b = e.target.closest('[data-lp], [data-lp-game], [data-lp-win], [data-lp-st], [data-lp-del], [data-lp-who], [data-lp-crew], [data-lp-x], [data-lp-team], [data-lp-role], [data-sc-rand], [data-lp-deal], [data-lp-place]');
+  const b = e.target.closest('[data-lp], [data-lp-game], [data-lp-win], [data-lp-st], [data-lp-del], [data-lp-who], [data-lp-crew], [data-lp-x], [data-lp-team], [data-lp-role], [data-sc-rand], [data-lp-deal], [data-lp-place], [data-lp-step], [data-lp-pan]');
   if (!b) return;
   if (b.dataset.scRand) {   // the dice: a random pick for this field
     e.preventDefault();
@@ -1132,12 +1246,13 @@ async function _lpClick(e) {
     if (v) { _lp.pick[f.key] = v; _lp.scenGuessed = false; _lpRenderScen(); }
     return;
   }
-  if (b.dataset.lpRole != null) { _lpSyncPlayers(); const p = _lp.sc[Number(b.dataset.lpRole)]; if (p) p.r = b.dataset.role; _lpRenderPlayers(); return; }
-  if (b.dataset.lpTeam) {
+  if (b.dataset.lpStep) { _lpGoStep(b.dataset.lpStep); return; }
+  if (b.dataset.lpPan != null) { _lpPanOpen(Number(b.dataset.lpPan)); return; }
+  if (b.dataset.lpRole != null) { _lpRoleSet(Number(b.dataset.lpRole), b.dataset.role); return; }
+  if (b.dataset.lpTeam) {   // the next team, and after the last one none
     _lpSyncPlayers();
-    const [i, t] = b.dataset.lpTeam.split('|');
-    const p = _lp.sc[Number(i)];
-    if (p) p.tm = String(p.tm) === t ? '' : t;
+    const p = _lp.sc[Number(b.dataset.lpTeam)], nos = _lpTeamNos();
+    if (p) p.tm = nos[nos.indexOf(String(p.tm || '')) + 1] || '';
     _lpRenderPlayers();
     return;
   }
@@ -1151,7 +1266,12 @@ async function _lpClick(e) {
   if (b.dataset.lpCrew != null) { const c = _lpCrews[Number(b.dataset.lpCrew)]; if (c) _lpAddNames(c.names); return; }
   const what = b.dataset.lp;
   if (what === 'close') { _lpClose(); return; }
-  if (what === 'game') { _lp.bggId = 0; _lp.x = []; _lpRenderGame(); _lpRenderLen(); if (!_isTouchDevice()) setTimeout(() => { const q = document.getElementById('lp-gq'); if (q) q.focus(); }, 30); return; }
+  if (what === 'back') { const at = LP_STEPS.findIndex(x => x[0] === _lp.step); if (at > 0) _lpGoStep(LP_STEPS[at - 1][0]); return; }
+  if (what === 'game') { _lpGoStep('game'); return; }
+  if (what === 'details') { _lpSyncPlayers(); _lp.details = !_lp.details; _lpRenderSum(); return; }
+  if (what === 'panclose') { _lpPanClose(); return; }
+  if (what === 'panset') { _lpRoleTyped(); return; }
+  if (what === 'panclear') { if (_lp.pan) _lpRoleSet(_lp.pan.i, ''); return; }
   if (what === 'gsearch') { _lpGameSearch(); return; }
   if (what === 'roles') { _lpSyncPlayers(); _lp.roles = !_lp.roles; _lpRenderHeadBtns(); _lpRenderPlayers(); return; }
   if (what === 'scores') { _lpSyncPlayers(); _lp.scores = true; _lpRenderHeadBtns(); _lpRenderPlayers(); _lpRenderSheetBtn(); return; }
@@ -1183,12 +1303,20 @@ async function _lpClick(e) {
   if (b.dataset.lpGame) {
     const id = Number(b.dataset.lpGame);
     _lpPicked = _lpList.find(g => g.id === id) || _myLibIndex().find(g => g.id === id) || { id, name: b.querySelector('b').textContent };
-    _lp.bggId = id;
-    _lp.x = [];
+    if (id !== _lp.bggId) {
+      _lp.bggId = id;
+      _lp.x = [];
+      if (!_lp.id) {   // the last game's characters, teams and scenario aren't this one's
+        _lp.sc.forEach(p => { p.r = ''; p.tm = ''; });
+        _lp.roles = _lp.teams = false;
+        _lp.pick = {};
+      }
+    }
     _lpRenderGame();
     _lpRenderLen();
     _lpUsualSeats();
     _lpRenderPlayers();
+    _lpGoStep('who');
     return;
   }
   if (b.dataset.lpWin) {
@@ -1210,8 +1338,7 @@ async function _lpClick(e) {
     const p = _lp.sc[Number(b.dataset.lpSt)];
     if (isNoResultSeat(p)) p.r = '';
     else { p.r = STORYTELLER_GAMES.get(Number(_lp.bggId)); p.w = false; _lp.roles = true; }
-    const rb = document.querySelector('#lp-overlay [data-lp="roles"]');
-    if (rb) rb.textContent = _lp.roles ? 'Hide characters' : '+ Characters';
+    _lpRenderHeadBtns();
     _lpRenderPlayers();
     return;
   }
@@ -1230,8 +1357,8 @@ async function _lpSave() {
   const b = (_lp.scenCfg ? scenarioCompose(_lp.scenCfg, _lp.pick || {}, extra) : extra).slice(0, 300);
   const c = document.getElementById('lp-c').value.trim();
   if (!_lp.bggId) { _lpSay('Pick the game.'); return; }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { _lpSay('Pick the day.'); return; }
-  if (date > _lpToday()) { _lpSay('That day hasn\'t come yet.'); return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { _lp.details = true; _lpRenderSum(); _lpSay('Pick the day.'); return; }
+  if (date > _lpToday()) { _lp.details = true; _lpRenderSum(); _lpSay('That day hasn\'t come yet.'); return; }
   if (!_lp.sc.length) { _lpSay('Add the players.'); return; }
   const rec = {
     bggId: _lp.bggId, date, t: lpPlayMoment(date, _lp.time),
@@ -1495,7 +1622,7 @@ document.addEventListener('click', async (e) => {
     const names = last ? last.sc.filter(s => s && s.n).map(s => s.n) : [_navPlayer()];
     const roles = {};
     if (last) last.sc.forEach(s => { if (s && s.r) roles[s.n] = s.r; });
-    logPlayWith({ bggId: id, names, roles, b: sb, tab: 'plays' });
+    logPlayWith({ bggId: id, names, roles, b: sb, tab: 'plays', step: b.classList.contains('lp-textbtn') ? 'who' : '' });   // "Other people…": straight to them
     return;
   }
   const box = b.closest('.lp-quick');
@@ -1530,4 +1657,4 @@ document.addEventListener('click', (e) => {
   const ag = e.target.closest('[data-lp-again]');
   if (ag) { e.preventDefault(); e.stopPropagation(); const [id, i] = ag.dataset.lpAgain.split('|').map(Number); logPlayAgain(id, i); }
 }, true);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && _lpOpen) _lpClose(); });
+document.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || !_lpOpen) return; if (_lp && _lp.pan) _lpPanClose(); else _lpClose(); });

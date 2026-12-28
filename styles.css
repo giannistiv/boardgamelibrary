@@ -114,6 +114,10 @@
   .appbar-me-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   body[data-nav="you"] .appbar-me{border-color:var(--accent-line)}
 
+  .appbar-log{width:38px;height:38px;flex-shrink:0;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:var(--accent);color:var(--accent-ink);cursor:pointer}
+  .appbar-log[hidden]{display:none}
+  .appbar-log svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
+
   .subnav{width:100%;max-width:1180px;padding:0.9rem 1.25rem 0;display:flex;justify-content:center}
   .subnav[hidden]{display:none}
   .subnav-inner,.seg{
@@ -144,6 +148,7 @@
   html.compact .appbar-brand{font-size:1.05rem}
   html.compact .appbar-me{padding:0.15rem;border:0;background:none}
   html.compact .appbar-me-name{display:none}
+  html.compact .appbar-brand{margin-right:auto}   /* the tabs are at the bottom: + and you stay at the right edge */
   html.compact .appbar-avatar{width:34px;height:34px}
   html.compact .appnav{
     position:fixed;left:0;right:0;bottom:0;z-index:60;margin:0;
@@ -161,6 +166,14 @@
   html.compact .appnav-ico svg{width:22px;height:22px}
   html.compact body{padding-bottom:calc(var(--tabbar-h) + var(--safe-b))}
   html.compact .subnav{padding:0.8rem 1rem 0}
+  /* four or five small tabs fit a phone's width */
+  @media (max-width:480px){
+    html.compact .subnav{padding-left:0.75rem;padding-right:0.75rem}
+    html.compact .subnav-inner{gap:0}
+    html.compact .subnav-inner:has(> :nth-child(4)){width:100%}
+    html.compact .subnav-inner:has(> :nth-child(4)) .subnav-btn{flex:1 0 auto;padding:0.5rem 0.4rem;font-size:0.78rem;letter-spacing:-0.01em}
+  }
+  @media (max-width:374px){ html.compact .subnav-inner:has(> :nth-child(4)) .subnav-btn{padding:0.5rem 0.25rem;font-size:0.72rem} }
   html.compact .page-title{font-size:1.6rem}
   /* The zoomed-out shelf renders the page 1200 px wide on a phone; scale the
      chrome back up so it keeps its normal phone size. --libzoom is set by nav.js. */
@@ -1644,18 +1657,22 @@
   .lp-btn{flex:0 0 auto;min-height:48px;padding:0 1.15rem;border-radius:12px;border:1px solid var(--line-2);background:var(--card-2);color:var(--text);font:inherit;font-size:0.92rem;font-weight:600;cursor:pointer}
   .lp-btn-main{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
   /* the game */
-  .lp-gamecard{display:flex;align-items:center;gap:0.9rem;padding:0.75rem;border-radius:16px;background:var(--card);border:1px solid var(--line)}
-  .lp-gcover{width:60px;height:60px;border-radius:10px;object-fit:cover;flex-shrink:0;background:var(--card-2)}
+  .lp-gamecard{display:flex;align-items:center;gap:0.75rem;width:100%;padding:0.5rem 0.75rem 0.5rem 0.5rem;border-radius:14px;background:var(--card);border:1px solid var(--line);color:var(--text);font:inherit;text-align:left;cursor:pointer}
+  .lp-gcover{width:46px;height:46px;border-radius:10px;object-fit:cover;flex-shrink:0;background:var(--card-2)}
   .lp-gname{flex:1;min-width:0;display:flex;flex-direction:column;gap:0.2rem}
   .lp-gname b{font-size:1rem;line-height:1.25;overflow-wrap:anywhere}
   .lp-gname span{font-size:0.78rem;color:var(--text-3)}
   .lp-gsearch{display:flex;gap:0.5rem}
   .lp-gsearch .lp-input{flex:1;min-width:0}
-  .lp-gresults{display:flex;flex-direction:column;gap:0.45rem;max-height:min(46vh,420px);overflow-y:auto;overscroll-behavior:contain}
+  .lp-gresults{display:flex;flex-direction:column;gap:0.45rem}
+  .lp-ggrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.9rem 0.7rem}
+  .lp-gtile{display:flex;flex-direction:column;gap:0.35rem;min-width:0;padding:0;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+  .lp-gtile img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;background:var(--card-2)}
+  .lp-gtile b{font-size:0.78rem;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+  .lp-gtile.on img{box-shadow:0 0 0 2px var(--accent)}
   .lp-gpick{display:flex;align-items:center;gap:0.85rem;width:100%;padding:0.55rem 0.65rem;border-radius:14px;border:1px solid transparent;background:var(--card);color:var(--text);font:inherit;text-align:left;cursor:pointer}
   .lp-gpick .lp-gcover{width:48px;height:48px;border-radius:8px}
   .lp-gpick:hover{border-color:var(--accent-line)}
-  .lp-again-list{display:flex;flex-direction:column;gap:0.45rem}
   .lp-again-ico{flex:0 0 auto;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-2);font-size:1.15rem}
   .lp-again svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
   /* when, where, how long */
@@ -1666,29 +1683,72 @@
   .lp-mins{width:6.5rem;flex:0 0 auto;min-height:42px;text-align:center}
   /* players */
   .lp-all{display:grid;grid-template-columns:1fr 1fr;gap:0.6rem}
+  .lp-all[hidden]{display:none}
   .lp-chip{display:flex;align-items:center;justify-content:center;gap:0.45rem;min-height:46px;padding:0 0.8rem;border-radius:999px;border:1px solid var(--line-2);background:var(--card);color:var(--text);font:inherit;font-size:0.9rem;font-weight:600;cursor:pointer}
   .lp-chip:active{background:var(--card-2)}
-  .lp-players{display:flex;flex-direction:column;gap:0.6rem}
-  .lp-prow{display:flex;flex-direction:column;gap:0.6rem;padding:0.7rem 0.75rem;border-radius:16px;background:var(--card);border:1px solid var(--line);transition:border-color .15s,background .15s}
+  .lp-chip.won{border-color:var(--win);background:var(--win-soft);color:var(--win)}
+  .lp-chip.lost{border-color:var(--loss);background:var(--loss-soft);color:var(--loss)}
+  .lp-players{display:flex;flex-direction:column;gap:0.45rem}
+  .lp-prow{display:flex;align-items:center;gap:0.6rem;min-height:54px;padding:0.3rem 0.4rem 0.3rem 0.65rem;border-radius:14px;background:var(--card);border:1px solid var(--line);transition:border-color .15s,background .15s}
   .lp-prow.won{border-color:color-mix(in srgb, var(--win) 45%, transparent);background:color-mix(in srgb, var(--win) 7%, var(--card))}
-  .lp-pmain{display:flex;align-items:center;gap:0.7rem}
+  .lp-prow.lost{border-color:color-mix(in srgb, var(--loss) 55%, transparent);background:color-mix(in srgb, var(--loss) 11%, var(--card))}
+  .lp-prow.won .lp-pn{color:var(--win)}
+  .lp-prow.lost .lp-pn,.lp-prow.lost .lp-star{color:var(--loss)}
+  .lp-prow > .lp-avatar{width:34px;height:34px;font-size:0.9rem}
+  .lp-pwho{flex:1 1 0;min-width:0;min-height:44px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:0.05rem;padding:0;border:0;background:none;color:var(--text);font:inherit;text-align:left}
+  button.lp-pwho{cursor:pointer}
+  .lp-prole{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.79rem;font-weight:500;color:var(--accent-2)}
+  .lp-prole.no{color:var(--text-3)}
   .lp-avatar{width:38px;height:38px;border-radius:50%;flex-shrink:0;display:grid;place-items:center;overflow:hidden;background:var(--accent-soft);color:var(--accent-2);font-family:var(--font-display);font-weight:700;font-size:1rem}
   .lp-avatar img{width:100%;height:100%;object-fit:cover}
-  .lp-pn{flex:0 1 auto;min-width:0;font-weight:600;font-size:1rem;line-height:1.3;overflow-wrap:anywhere}
-  .lp-star{flex:0 0 auto;width:40px;height:40px;margin:-0.3rem -0.3rem -0.3rem -0.35rem;border:none;border-radius:50%;background:transparent;color:var(--text-4);font-size:1.5rem;line-height:1;cursor:pointer;transition:color .15s,transform .15s}
+  .lp-pn{max-width:100%;font-weight:600;font-size:0.95rem;line-height:1.2;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+  .lp-star{flex:0 0 auto;width:42px;height:44px;border:none;border-radius:50%;background:transparent;color:var(--text-4);font-size:1.5rem;line-height:1;cursor:pointer;transition:color .15s,transform .15s}
   .lp-star:hover{background:var(--card-2)}
   .lp-star.on{color:var(--win);transform:scale(1.12)}
-  .lp-pscore{display:flex;gap:0.6rem}
-  .lp-score{flex:1;min-width:0;min-height:46px;padding:0.5rem 0.8rem}
+  .lp-prow .lp-score{flex:0 0 4.4rem;width:4.4rem;min-height:42px;padding:0.3rem;text-align:center;font-weight:700;background:var(--bg-2)}
+  .lp-prow .lp-score::placeholder{font-weight:400}
   .lp-win{flex:0 0 auto;min-width:7.2rem;min-height:46px;padding:0 1rem;border-radius:12px;border:1px solid var(--line-2);background:transparent;color:var(--text-3);font:inherit;font-size:0.92rem;font-weight:600;cursor:pointer;white-space:nowrap}
   .lp-win.on{background:var(--win-soft);border-color:var(--win);color:var(--win)}
   .lp-st{min-width:0;padding:0 0.8rem}
   .lp-st.on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
   .lp-x{flex:0 0 auto;width:40px;height:40px;margin:-0.3rem -0.35rem -0.3rem auto;border:none;border-radius:50%;background:transparent;color:var(--text-3);font-size:1.4rem;cursor:pointer;line-height:1}
   .lp-x:hover{background:var(--card-2)}
-  .lp-role{min-height:44px;font-size:15px}
-  .lp-gamewon{align-self:flex-start;padding:0.45rem 0.85rem;border-radius:999px;background:var(--loss-soft);color:var(--loss);font-size:0.85rem;font-weight:600}
-  .lp-deal{align-self:flex-start;font-size:0.9rem}
+  /* the steps, and what shows on each */
+  .lp-form{position:relative}
+  .lp-form[data-step="game"] [data-on]:not([data-on~="game"]),.lp-form[data-step="who"] [data-on]:not([data-on~="who"]),.lp-form[data-step="result"] [data-on]:not([data-on~="result"]){display:none}
+  @media (min-width:640px){ .lp-form{min-height:min(620px,94vh)} }
+  .lp-form .lp-head{border-bottom:0;padding-bottom:0.1rem}
+  .lp-form .lp-body{padding-top:0.9rem;padding-bottom:1.1rem;gap:0.95rem}
+  .lp-form .lp-foot[hidden]{display:none}
+  .lp-back{font-size:2rem}
+  .lp-steps{flex:0 0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:0.4rem;padding:0 1.25rem;border-bottom:1px solid var(--line)}
+  .lp-step{min-height:40px;padding:0.3rem 0 0.5rem;border:0;border-top:3px solid var(--line-2);background:none;color:var(--text-3);font:inherit;font-size:0.8rem;font-weight:600;cursor:pointer}
+  .lp-step.ok{border-color:var(--accent-line);color:var(--text-2)}
+  .lp-step.on{border-color:var(--accent);color:var(--accent)}
+  .lp-step-ok{line-height:0;margin-right:0.25rem}
+  .lp-step:disabled{cursor:default}
+  .lp-draftbox:empty{display:none}
+  #lp-handoff:empty{display:none}
+  #lp-handoff .lp-handoff{margin-top:0}
+  .lp-othergame{align-self:flex-start}
+  .lp-table{display:flex;flex-wrap:wrap;gap:0.45rem}
+  .lp-in{border-color:var(--accent);background:var(--accent-soft);font-weight:600;padding-right:0;cursor:default}
+  .lp-in-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lp-in .lp-x{width:38px;height:40px;margin:0 0 0 -0.35rem}
+  .lp-tools{display:flex;flex-wrap:wrap;align-items:center;gap:0.35rem 1.1rem}
+  .lp-tools .lp-ssrow{margin:0}
+  /* a player's character: a panel from the bottom */
+  .lp-pan-bg{position:absolute;inset:0;z-index:30;background:rgba(0,0,0,0.55)}
+  .lp-pan{position:absolute;left:0;right:0;bottom:0;z-index:31;max-height:72%;display:flex;flex-direction:column;gap:0.8rem;padding:0.9rem 1.1rem calc(1rem + var(--safe-b));border-radius:20px 20px 0 0;background:var(--card-2);border-top:1px solid var(--line-2);box-sizing:border-box}
+  .lp-pan[hidden],.lp-pan-bg[hidden]{display:none}
+  .lp-pan-top{display:flex;align-items:center;gap:0.7rem}
+  .lp-pan-top b{flex:1;min-width:0;font-size:1.05rem;overflow-wrap:anywhere}
+  .lp-pan-top .lp-textbtn{min-height:40px;padding:0 0.3rem}
+  .lp-rtiles{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:1fr 1fr;gap:0.45rem}
+  .lp-rtile{min-height:48px;padding:0.4rem 0.8rem;border-radius:12px;border:1px solid var(--line-2);background:var(--card);color:var(--text);font:inherit;font-size:0.9rem;font-weight:600;line-height:1.2;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+  .lp-rtile small{display:block;font-size:0.72rem;font-weight:400;color:var(--text-3)}
+  .lp-rtile.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-2)}
+  .lp-rtile:disabled{opacity:0.5;cursor:default}
   .lp-addp{display:flex;gap:0.5rem}
   /* one tap for the people: your usual tables, then faces */
   .lp-sugg{display:flex;flex-direction:column;gap:0.5rem;margin-bottom:0.6rem}
@@ -1706,17 +1766,12 @@
   .lp-who-chip .lp-avatar{width:32px;height:32px;font-size:0.82rem}
   .lp-who-chip > span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* score sheet (js/score-sheet.js): rows down, players across, totals at the foot */
-  .lp-ssrow{margin-bottom:0.6rem}
-  .lp-hbtns{display:flex;gap:0.9rem}
+  .lp-hbtns{display:flex;flex-wrap:wrap;gap:0 1.1rem}
   .play-team{display:inline-flex;flex-wrap:wrap;align-items:center;gap:inherit;padding-left:0.45rem;border-left:2px solid var(--line-2)}
   .play-team-n{font-size:0.66rem;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:var(--text-3)}
-  .lp-teams{display:flex;gap:0.4rem}
-  .lp-tchip{flex:1;min-height:36px;border-radius:999px;border:1px solid var(--line-2);background:none;color:var(--text-2);font:inherit;font-size:0.82rem;cursor:pointer}
+  .lp-tchip{flex:0 0 auto;min-height:40px;padding:0 0.6rem;border-radius:999px;border:1px solid var(--line-2);background:none;color:var(--text-2);font:inherit;font-size:0.78rem;white-space:nowrap;cursor:pointer}
   .lp-tchip.on{border-color:var(--accent);background:var(--accent-soft);color:var(--text);font-weight:600}
-  .lp-rchips{display:flex;gap:0.35rem;overflow-x:auto;scrollbar-width:none;margin-top:-0.2rem;padding-bottom:0.1rem}
-  .lp-rchips::-webkit-scrollbar{display:none}
-  .lp-rchip{flex:0 0 auto;min-height:34px;padding:0 0.75rem;border-radius:999px;border:1px solid var(--line-2);background:var(--card-2);color:var(--text);font:inherit;font-size:0.8rem;white-space:nowrap;cursor:pointer}
-  .lp-ssbtn{width:100%;border-color:var(--accent);color:var(--accent-2)}
+  .lp-ssbtn{display:inline-flex;align-items:center;gap:0.45rem;min-height:44px;padding:0 1.1rem;border-radius:999px;border:1px solid var(--accent);background:none;color:var(--accent-2);font:inherit;font-size:0.9rem;font-weight:600;cursor:pointer}
   .ss-overlay{z-index:460}
   .ss-wrap{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:1.2rem}
   .ss-table{border-collapse:separate;border-spacing:0;min-width:100%}
@@ -3226,6 +3281,7 @@
   .play-scores{display:flex;flex-wrap:wrap;gap:0.25rem 0.5rem}
   .play-score{font-size:0.73rem;opacity:0.7}
   .play-score.winner{color:#22c55e;font-weight:600;opacity:1}
+  .play-score.lost{color:var(--loss);opacity:1}
   .play-score .trophy{font-size:0.65rem;margin-right:0.15rem}
   .play-player{display:flex;flex-direction:column;gap:0.1rem}
   .play-player-name{display:inline}
@@ -3848,6 +3904,18 @@
   .ex-play:hover{border-color:var(--line-2)}
   .ex-play-img{width:48px;height:48px;flex:0 0 auto;border-radius:8px;object-fit:cover;background:var(--card-2)}
   .ex-play-main{flex:1;min-width:0}
+  .ex-group-who{font-size:0.76rem;color:var(--text-3);line-height:1.4;margin-bottom:0.25rem}
+  .ex-line{display:flex;align-items:baseline;justify-content:space-between;gap:0.3rem 0.8rem;padding:0.32rem 0;border-top:1px solid var(--line)}
+  .ex-line[hidden]{display:none}
+  .ex-line-b{font-size:0.8rem;color:var(--text-2);min-width:0;overflow-wrap:anywhere}
+  .ex-line > .play-score{flex:0 0 auto;font-size:0.8rem}
+  .ex-line:has(> .play-scores){flex-direction:column}
+  /* Find a game, before a search */
+  .fi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:0.9rem 0.7rem}
+  .fi-tile{display:flex;flex-direction:column;gap:0.2rem;min-width:0;padding:0;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+  .fi-tile img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:11px;background:var(--card-2);margin-bottom:0.2rem}
+  .fi-tile b{font-size:0.76rem;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+  .fi-tile span{font-size:0.7rem;color:var(--text-3)}
   .ex-play .stats-recent-top{gap:0.6rem;align-items:flex-start}
   .ex-play .stats-recent-date{flex:0 0 auto;padding-top:0.12rem}
   /* Library → Find a game, before a search */

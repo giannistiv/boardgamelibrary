@@ -142,6 +142,9 @@ function _navRenderMe() {
     ? `<span class="appbar-avatar">${avatarInner(me)}</span><span class="appbar-me-name">${_escapeHtml(me)}</span>`
     : '<span class="appbar-avatar">?</span><span class="appbar-me-name">Who are you?</span>';
   btn.setAttribute('aria-label', me ? `Your profile (${me})` : 'Pick your player');
+  // + on every screen: Log a play, for someone signed in (js/log-play.js opens it)
+  const log = document.getElementById('appbar-log');
+  if (log) log.hidden = !(typeof acctMe === 'function' && acctMe());
 }
 
 // Phone layout (tabs at the bottom) below 900 px, and always for the
