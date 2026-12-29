@@ -1497,7 +1497,6 @@ const GIANNIS_GAMES = {
   280106:{name:"Britannia: Classic and New Duel Edition",bggId:280106,year:2020,complexity:3.44,players:"2-4",playTime:"240 min",bggRating:7.5},
   172308:{name:"Broom Service",bggId:172308,year:2015,complexity:2.39,players:"2-5",playTime:"75 min",bggRating:7.2},
   202021:{name:"Broom Service: The 1st Expansion",bggId:202021,year:2016,complexity:2.0,players:"2-5",playTime:"75 min",bggRating:7.2},
-  389820:{name:"Burning Banners",bggId:389820,year:2024,complexity:3.16,players:"2-6",playTime:"180 min",bggRating:8.1},
   341496:{name:"Caesar's Empire",bggId:341496,year:2022,complexity:1.56,players:"2-5",playTime:"60 min",bggRating:7.2},
   1324:{name:"Café International: Das Kartenspiel",bggId:1324,year:2001,complexity:1.32,players:"2-5",playTime:"45 min",bggRating:5.7},
   260605:{name:"Camel Up (Second Edition)",bggId:260605,year:2018,complexity:1.51,players:"3-8",playTime:"45 min",bggRating:7.5},
