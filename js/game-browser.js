@@ -5,6 +5,11 @@
 // BGG rating, the group's rating, your own rating and whether it's been
 // played, then sorted. While nothing is set the tab shows its usual
 // lists; as soon as something is, the matching games replace them.
+// (29 Dec 2026) On a phone the open filters filled the screen and the games
+// were below them, out of sight: a bar at the foot of the filters says how many
+// match and goes to them, and what's picked stays above the games, a tap to
+// take each away. Expansions (a quarter of the catalogue) stay out unless
+// asked for, or named in the search.
 // A name can also be looked up on BoardGameGeek (its button, or Enter), as in
 // Log a play: every other game by that name, each opening its BGG page.
 //
@@ -21,6 +26,7 @@ const _gb = {
   group: 0,          // minimum average rating from the app's players
   mine: '',          // '' | 'rated' | 'unrated'
   played: '',        // '' | 'played' | 'unplayed'
+  exp: 0,            // 1 = expansions too
   sort: 'name',
   remote: null,      // BoardGameGeek's answer for a name: { q, state: 'searching'|'done'|'failed', list }
 };
@@ -68,7 +74,7 @@ function _gbPlayerRange(players) {
 
 function _gbActiveCount() {
   return (_gb.players ? 1 : 0) + (_gb.time ? 1 : 0) + (_gb.weights.size ? 1 : 0) + (_gb.mechs.size ? 1 : 0) + (_gb.libs.size ? 1 : 0)
-    + (_gb.bgg ? 1 : 0) + (_gb.group ? 1 : 0) + (_gb.mine ? 1 : 0) + (_gb.played ? 1 : 0);
+    + (_gb.bgg ? 1 : 0) + (_gb.group ? 1 : 0) + (_gb.mine ? 1 : 0) + (_gb.played ? 1 : 0) + (_gb.exp ? 1 : 0);
 }
 
 function _gbIsActive() { return !!_gb.q.trim() || _gbActiveCount() > 0; }
@@ -86,13 +92,58 @@ function _gbPanelHtml(libs) {
     row('Players', _gbChips('players', [1, 2, 3, 4, 5, 6].map(n => [n, n === 6 ? '6+' : String(n), `Plays with ${n}${n === 6 ? ' or more' : ''}`]), v => _gb.players === Number(v))),
     row('Time', _gbChips('time', [[30, '≤ 30 min'], [60, '≤ 1 h'], [90, '≤ 1.5 h'], [120, '≤ 2 h']], v => _gb.time === Number(v))),
     row('Weight', _gbChips('weights', GB_WEIGHTS, v => _gb.weights.has(v))),
-    row('Mechanic', mechanicChipsHtml('mechs', _gb.mechs)),
-    row('Library', _gbChips('libs', libs.map(l => [l.key, l.label, `In ${l.label}'s library`]), v => _gb.libs.has(v))),
-    row('BGG', _gbChips('bgg', [[6.5, '6.5+'], [7, '7+'], [7.5, '7.5+'], [8, '8+']], v => _gb.bgg === Number(v))),
-    row('Group', _gbChips('group', [[6, '6+'], [7, '7+'], [8, '8+'], [9, '9+']].map(([v, l]) => [v, '&#9733; ' + l, 'Average rating from the app\'s players']), v => _gb.group === Number(v))),
-    me ? row('You', _gbChips('mine', [['rated', 'Rated'], ['unrated', 'Not rated']], v => _gb.mine === v)) : '',
+    row('In the library of', _gbChips('libs', libs.map(l => [l.key, l.label, `In ${l.label}'s library`]), v => _gb.libs.has(v))),
     row('Played', _gbChips('played', me ? [['played', 'Played', 'Games you have played'], ['unplayed', 'Never played', 'Games you have never played']] : [['played', 'Played'], ['unplayed', 'Never played']], v => _gb.played === v)),
+    me ? row('Your rating', _gbChips('mine', [['rated', 'Rated'], ['unrated', 'Not rated']], v => _gb.mine === v)) : '',
+    row('BGG rating', _gbChips('bgg', [[6.5, '6.5+'], [7, '7+'], [7.5, '7.5+'], [8, '8+']], v => _gb.bgg === Number(v))),
+    row('Group rating', _gbChips('group', [[6, '6+'], [7, '7+'], [8, '8+'], [9, '9+']].map(([v, l]) => [v, '&#9733; ' + l, 'Average rating from the app\'s players']), v => _gb.group === Number(v))),
+    row('Mechanic', _gbMechHtml()),
+    row('Expansions', _gbChips('exp', [[1, 'Show them too', 'Expansions as well as games']], () => !!_gb.exp)),
+    '<div class="gb-foot"><button type="button" class="gb-clear" data-gb-clear>Clear</button><button type="button" class="gb-show" data-gb-show></button></div>',
   ].join('');
+}
+// The mechanics: one list to pick from (the usual ones first), the picked ones beside it.
+function _gbMechName(v) {
+  const grp = MECH_GROUPS.find(([k]) => k === v);
+  return grp ? grp[1] : ((typeof BGG_MECHANICS !== 'undefined' && BGG_MECHANICS[String(v).slice(2)]) || 'Mechanic');
+}
+function _gbMechHtml() {
+  const esc = _escapeHtml, names = typeof BGG_MECHANICS !== 'undefined' ? BGG_MECHANICS : {};
+  const opt = ([v, l]) => `<option value="${v}">${esc(l)}</option>`;
+  const usual = MECH_GROUPS.filter(([k]) => !_gb.mechs.has(k));
+  const others = Object.entries(names).filter(([id]) => !_MECH_GROUP_IDS.has(Number(id)) && !_gb.mechs.has('m:' + id))
+    .sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => ['m:' + id, n]);
+  return `<select class="gb-sort gb-mech" data-mech-more="mechs" aria-label="Pick a mechanic"><option value="">${_gb.mechs.size ? 'Or another one&hellip;' : 'Any'}</option>
+      <optgroup label="The usual ones">${usual.map(opt).join('')}</optgroup><optgroup label="All the others">${others.map(opt).join('')}</optgroup></select>`
+    + _gbChips('mechs', [..._gb.mechs].map(v => [v, `${esc(_gbMechName(v))} <span aria-hidden="true">&times;</span>`]), () => true);
+}
+// What's picked, in words: [group, value, label], each one a tap to take away.
+function _gbPicked(libs) {
+  const out = [], times = { 30: '30 min', 60: '1 h', 90: '1.5 h', 120: '2 h' };
+  if (_gb.players) out.push(['players', _gb.players, _gb.players === 6 ? '6+ players' : `${_gb.players} player${_gb.players === 1 ? '' : 's'}`]);
+  if (_gb.time) out.push(['time', _gb.time, `up to ${times[_gb.time] || _gb.time}`]);
+  for (const [k, l] of GB_WEIGHTS) if (_gb.weights.has(k)) out.push(['weights', k, l]);
+  for (const l of libs) if (_gb.libs.has(l.key)) out.push(['libs', l.key, `In: ${_escapeHtml(l.label)}`]);
+  if (_gb.played) out.push(['played', _gb.played, _gb.played === 'played' ? 'Played' : 'Never played']);
+  if (_gb.mine) out.push(['mine', _gb.mine, _gb.mine === 'rated' ? 'Rated by you' : 'Not rated by you']);
+  if (_gb.bgg) out.push(['bgg', _gb.bgg, `BGG ${_gb.bgg}+`]);
+  if (_gb.group) out.push(['group', _gb.group, `Group ${_gb.group}+`]);
+  for (const v of _gb.mechs) out.push(['mechs', v, _escapeHtml(_gbMechName(v))]);
+  if (_gb.exp) out.push(['exp', 1, 'With expansions']);
+  return out;
+}
+// "gugong" finds Gùgōng.
+const _gbPlain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\u2018\u2019]/g, "'").toLowerCase();
+const _gbIsExp = (g) => (typeof isExpansion === 'function' && isExpansion(g)) || (typeof isBggExpansion === 'function' && isBggExpansion(g.bggId));
+// A game's weight or BGG rating, from another friend's list when the first has none.
+function _gbFact(g, field) {
+  const own = Number(g[field]) || 0;
+  if (own) return own;
+  for (const lib of [EXTRA_GAMES, typeof GIANNIS_GAMES !== 'undefined' && GIANNIS_GAMES, typeof LGEORGE_GAMES !== 'undefined' && LGEORGE_GAMES, typeof DIMITRIS_GAMES !== 'undefined' && DIMITRIS_GAMES]) {
+    const v = lib && lib[g.bggId] && Number(lib[g.bggId][field]);
+    if (v) return v;
+  }
+  return 0;
 }
 
 function buildGameBrowserHtml() {
@@ -114,12 +165,12 @@ function buildGameBrowserHtml() {
 }
 
 function _gbMatches(libs) {
-  const q = _gb.q.trim().toLowerCase();
+  const q = _gbPlain(_gb.q.trim());
   const me = _gbPlayer();
   const selLibs = libs.filter(l => _gb.libs.has(l.key));
   const out = [];
   for (const g of _allGames()) {
-    if (q && !(g.name || '').toLowerCase().includes(q)) continue;
+    if (q ? !_gbPlain(g.name).includes(q) : !_gb.exp && _gbIsExp(g)) continue;
     if (_gb.players) {
       const r = _gbPlayerRange(g.players);
       if (!r || (_gb.players === 6 ? r[1] < 6 : (_gb.players < r[0] || _gb.players > r[1]))) continue;
@@ -129,11 +180,11 @@ function _gbMatches(libs) {
       const t = _gb.players ? _ptBoxMinutes(g, _gb.players) : gameMinTime(g);
       if (!t || t > _gb.time) continue;
     }
-    const weight = Number(g.complexity) || 0;
+    const weight = _gbFact(g, 'complexity');
     if (_gb.weights.size && !(weight > 0 && _gb.weights.has(difficultyBucket(weight)))) continue;
     if (!gameHasMechanic(g.bggId, _gb.mechs)) continue;
     if (selLibs.length && !selLibs.some(l => l.ids.has(Number(g.bggId)))) continue;
-    const bgg = Number(g.bggRating) || 0;
+    const bgg = _gbFact(g, 'bggRating');
     if (_gb.bgg && bgg < _gb.bgg) continue;
     const group = getCommunityRating(g.bggId);
     if (_gb.group && !(group && group.avg >= _gb.group)) continue;
@@ -160,11 +211,16 @@ function _gbMatches(libs) {
   return out.sort(cmp);
 }
 
+// "1-1" is one player.
+function _gbPlayersText(p) {
+  const r = _gbPlayerRange(p);
+  return !r ? `${_escapeHtml(p)} players` : r[0] === r[1] ? `${r[0]} player${r[0] === 1 ? '' : 's'}` : `${r[0]}-${r[1]} players`;
+}
 function _gbRowHtml(m, libs) {
   const g = m.g;
   const bits = [];
   if (g.year) bits.push(String(g.year));
-  if (g.players) bits.push(`${_escapeHtml(g.players)} players`);
+  if (g.players) bits.push(_gbPlayersText(g.players));
   if (gameTimeText(g)) bits.push(_escapeHtml(gameTimeText(g)));
   if (m.weight) bits.push(`weight ${m.weight.toFixed(1)}`);
   if (m.bgg) bits.push(`BGG ${m.bgg.toFixed(1)}`);
@@ -227,12 +283,30 @@ function wireGameBrowser(container) {
     toggle.innerHTML = `Filters${n ? ` <span class="gb-badge">${n}</span>` : ''}`;
   };
 
+  const clear = () => {
+    Object.assign(_gb, { q: '', players: 0, time: 0, bgg: 0, group: 0, mine: '', played: '', exp: 0 });
+    _gb.weights.clear(); _gb.mechs.clear(); _gb.libs.clear();
+    search.value = '';
+    panel.innerHTML = _gbPanelHtml(libs);
+    refreshToggle();
+    render(true);
+  };
+  const setOpen = (on) => {
+    _gb.open = on;
+    panel.hidden = !on;
+    toggle.classList.toggle('open', on);
+    toggle.setAttribute('aria-expanded', String(on));
+  };
   const render = (resetPage) => {
     if (resetPage) _gb.shown = GB_PAGE;
     const active = _gbIsActive();
+    const show = panel.querySelector('[data-gb-show]'), wipe = panel.querySelector('.gb-foot [data-gb-clear]');
+    if (show && !active) { show.textContent = 'Close'; wipe.hidden = true; }
     if (curated) curated.hidden = active;
     if (!active) { results.innerHTML = ''; return; }
     const all = _gbMatches(libs);
+    if (show) { show.textContent = all.length ? `Show ${all.length} game${all.length !== 1 ? 's' : ''}` : 'No games match'; wipe.hidden = false; }
+    const picked = _gbPicked(libs);
     const page = all.slice(0, Math.max(_gb.shown, GB_PAGE));
     const sortSel = `<select class="gb-sort" id="gb-sort" aria-label="Sort">${GB_SORTS.map(([v, l]) =>
       `<option value="${v}"${_gb.sort === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
@@ -241,6 +315,7 @@ function wireGameBrowser(container) {
         <span class="gb-count">${all.length} game${all.length !== 1 ? 's' : ''}</span>
         <span class="gb-head-right">${sortSel}<button type="button" class="gb-clear" id="gb-clear">Clear</button></span>
       </div>
+      ${picked.length ? `<div class="gb-chips gb-picked">${picked.map(([k, v, l]) => `<button type="button" class="gb-chip on" data-gb="${k}" data-v="${v}" aria-label="Take away: ${l}">${l} <span aria-hidden="true">&times;</span></button>`).join('')}</div>` : ''}
       ${all.length ? page.map(m => _gbRowHtml(m, libs)).join('')
         : `<div class="stats-player-sub gb-empty">${_gb.q.trim() ? 'None of the games here match.' : 'No games match. Try removing a filter.'}</div>`}
       ${all.length > page.length ? `<button type="button" class="gb-more" id="gb-more">Show more (${all.length - page.length} left)</button>` : ''}
@@ -249,14 +324,8 @@ function wireGameBrowser(container) {
       el.addEventListener('click', () => { const game = findGameByBggId(el.dataset.bggId); if (game) openModal(game); });
     });
     results.querySelector('#gb-sort').addEventListener('change', (e) => { _gb.sort = e.target.value; render(true); });
-    results.querySelector('#gb-clear').addEventListener('click', () => {
-      Object.assign(_gb, { q: '', players: 0, time: 0, bgg: 0, group: 0, mine: '', played: '' });
-      _gb.weights.clear(); _gb.mechs.clear(); _gb.libs.clear();
-      search.value = '';
-      panel.innerHTML = _gbPanelHtml(libs);
-      refreshToggle();
-      render(true);
-    });
+    results.querySelector('#gb-clear').addEventListener('click', clear);
+    results.querySelectorAll('.gb-picked .gb-chip').forEach(c => c.addEventListener('click', () => pick(c)));
     const more = results.querySelector('#gb-more');
     if (more) more.addEventListener('click', () => { _gb.shown = page.length + GB_PAGE; render(false); });
     const bggBtn = results.querySelector('#gb-bgg');
@@ -285,15 +354,19 @@ function wireGameBrowser(container) {
   search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); searchBgg(); } });
 
   search.addEventListener('input', () => { _gb.q = search.value; render(true); });
-  toggle.addEventListener('click', () => {
-    _gb.open = !_gb.open;
-    panel.hidden = !_gb.open;
-    toggle.classList.toggle('open', _gb.open);
-    toggle.setAttribute('aria-expanded', String(_gb.open));
-  });
+  toggle.addEventListener('click', () => setOpen(!_gb.open));
   panel.addEventListener('click', (e) => {
+    if (e.target.closest('[data-gb-clear]')) { clear(); return; }
+    if (e.target.closest('[data-gb-show]')) {   // to the games: the filters fold away, their search stays in sight
+      setOpen(false);
+      const top = search.closest('.gb').getBoundingClientRect().top + window.scrollY - 80;
+      window.scrollTo(0, Math.max(0, top));
+      return;
+    }
     const chip = e.target.closest('.gb-chip');
-    if (!chip) return;
+    if (chip) pick(chip);
+  });
+  function pick(chip) {
     const group = chip.dataset.gb, v = chip.dataset.v;
     if (group === 'weights' || group === 'libs' || group === 'mechs') {
       const set = _gb[group];
@@ -305,7 +378,7 @@ function wireGameBrowser(container) {
     panel.innerHTML = _gbPanelHtml(libs);
     refreshToggle();
     render(true);
-  });
+  }
   panel.addEventListener('change', (e) => {
     const sel = e.target.closest('[data-mech-more="mechs"]');
     if (!sel || !sel.value) return;

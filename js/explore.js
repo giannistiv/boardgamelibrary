@@ -133,7 +133,7 @@ function showGamesView() {
     const group = Object.keys(lately).filter(id => !last[id]).sort((a, b) => lately[b] - lately[a]).map(id => findGameByBggId(id)).filter(Boolean);
     const part = (title, list, sub) => (list.length ? `<div class="stats-section fi-part"><div class="stats-section-title">${title}</div>
         <div class="fi-grid">${list.slice(0, 6).map(g => `<button type="button" class="fi-tile" data-bgg-id="${g.bggId}"><img src="images/${g.bggId}.jpg" alt="" loading="lazy" onerror="__imgFallback(this, ${g.bggId})"><b>${_escapeHtml(g.name)}</b><span>${sub(g)}</span></button>`).join('')}</div></div>` : '');
-    return part('Yours, not played yet', never, g => (g.players ? `${g.players} players` : ''))
+    return part('Yours, not played yet', never, g => (g.players ? _gbPlayersText(g.players) : ''))
       + part('Not played for a long time', old, g => _fmtDateShort(last[g.bggId]))
       + part('Your group plays, you haven&rsquo;t', group, g => `${lately[g.bggId]} play${lately[g.bggId] !== 1 ? 's' : ''} lately`);
   };

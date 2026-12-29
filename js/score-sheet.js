@@ -504,7 +504,7 @@ function _ssRender() {
         }).join('')}</tr>`;
       });
     }
-    if (g.rep != null && (g.rep === 0 || reps < g.rep)) body += `<tr class="ss-more"><td colspan="${cols + 1}"><button type="button" class="lp-textbtn" data-ss-more="${gi}">+ ${_ssEnd().unit} ${reps + 1}</button>${reps > Math.max(g.min || 1, _ssRoundTotal(g), _ssNamedMax(g)) ? ` <button type="button" class="lp-textbtn" data-ss-less="${gi}">Remove ${_ssEnd().unit.toLowerCase()} ${reps}</button>` : ''}</td></tr>`;
+    if (g.rep != null && (g.rep === 0 || reps < g.rep)) body += `<tr class="ss-more"><td colspan="${cols + 1}"><div class="ss-more-in"><button type="button" class="ss-addr" data-ss-more="${gi}"><span aria-hidden="true">+</span> Add ${_ssEnd().unit.toLowerCase()} ${reps + 1}</button>${reps > Math.max(g.min || 1, _ssRoundTotal(g), _ssNamedMax(g)) ? `<button type="button" class="ss-delr" data-ss-less="${gi}">Remove ${_ssEnd().unit.toLowerCase()} ${reps}</button>` : ''}</div></td></tr>`;
   }
   ov.innerHTML = `<div class="lp-sheet ss-sheet">
       <header class="lp-head">

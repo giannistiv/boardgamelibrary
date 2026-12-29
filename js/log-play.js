@@ -250,6 +250,7 @@ function _lpPickPlace(l) {
   _lp.placeAuto = false;
   if (l) {   // the one picked again: no place
     inp.value = inp.value.trim() === l ? '' : l;
+    if (inp.value) _lp.details = '';   // chosen: folded away again
     _lp.placeOpen = false;
     _lpRenderPlaces();
     _lpRenderSugg();
@@ -498,7 +499,7 @@ function _lpShow() {
   const ov = _lpEl();
   const esc = _escapeHtml;
   _lp.step = !_lp.bggId ? 'game' : _lp.step || (_lp.id || _lp.ss ? 'result' : 'who');
-  _lp.details = false;
+  _lp.details = '';   // the day, place or length open to change: 'day' | 'where' | 'len'
   ov.innerHTML = `<form class="lp-sheet lp-form" data-step="${_lp.step}" novalidate>
       <header class="lp-head">
         <button type="button" class="lp-close lp-back" data-lp="back" aria-label="Back">&lsaquo;</button>
@@ -513,13 +514,12 @@ function _lpShow() {
         </section>
         <div id="lp-sum" data-on="who result"></div>
         <section class="lp-part lp-when" id="lp-when" data-on="who result" hidden>
-          <label class="lp-field"><span>Day</span><input class="lp-input" type="date" id="lp-date" value="${esc(_lp.date)}" max="${_lpToday()}" required></label>
-          <div class="lp-field"><span id="lp-l-label">Where</span>
+          <label class="lp-field" data-when="day"><span>Day</span><input class="lp-input" type="date" id="lp-date" value="${esc(_lp.date)}" max="${_lpToday()}" required></label>
+          <div class="lp-field" data-when="where"><span id="lp-l-label">Where did you play?</span>
             <div id="lp-places" class="lp-places" role="group" aria-labelledby="lp-l-label"></div>
             <div id="lp-place-other" hidden><input class="lp-input" id="lp-l" value="${esc(_lp.l)}" maxlength="80" placeholder="Somebody's home, a café…" aria-labelledby="lp-l-label" enterkeyhint="done"></div>
           </div>
-          <div id="lp-len" class="lp-len"></div>
-          <button type="button" class="lp-textbtn lp-othergame" data-lp="game">Another game&hellip;</button>
+          <div id="lp-len" class="lp-len" data-when="len"></div>
         </section>
         <div id="lp-handoff" data-on="who"></div>
         <section class="lp-part" data-on="who">
@@ -566,7 +566,7 @@ function _lpShow() {
     });
     comboAttach(document.getElementById('lp-l'), { options: () => _lpPlaces(), add: 'Add', onPick: (v) => {
       document.getElementById('lp-l').value = _lpPlaceName(v);
-      _lp.placeAuto = false; _lp.placeOpen = false;
+      _lp.placeAuto = false; _lp.placeOpen = false; _lp.details = '';
       _lpRenderPlaces();
       _lpRenderSugg();
     } });
@@ -629,7 +629,14 @@ function _lpRenderSteps() {
   go.hidden = _lp.step === 'game' && !_lp.bggId;   // tapping a game goes on by itself
   go.closest('.lp-foot').hidden = go.hidden;
 }
-// The game, the day, the place and the length in one line; Change opens them.
+// The game (a tap changes it), and under it the day, the place and the length,
+// a button each that opens its own (the user, 29 Dec 2026: "WHERE IS THE
+// PLACE?" when they were one grey line behind Change).
+const LP_WHEN_ICONS = {
+  day: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg>',
+  where: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/></svg>',
+  len: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+};
 function _lpRenderSum() {
   const box = document.getElementById('lp-sum');
   if (!box || !_lp.bggId) return;
@@ -638,14 +645,17 @@ function _lpRenderSum() {
   const val = (id, k) => { const e = document.getElementById(id); return String((e ? e.value : _lp[k]) || '').trim(); };
   const date = val('lp-date', 'date'), place = val('lp-l', 'l'), set = _lp.lenSet ? Number(val('lp-d', 'd')) || 0 : 0, est = set ? 0 : _lpEstimate();
   const day = !/^\d{4}-\d{2}-\d{2}$/.test(date) ? '' : date === _lpToday() ? 'Today' : _lpNextDay(date) === _lpToday() ? 'Yesterday' : _fmtDateShort(date);
-  const line = [day, place, set ? `${set} min` : est ? `about ${fmtPlayTime(est)}` : ''].filter(Boolean).map(esc).join(' &middot; ');
-  box.innerHTML = `<button type="button" class="lp-gamecard" data-lp="details" aria-expanded="${!!_lp.details}" aria-controls="lp-when">
+  const pill = (k, what, text, none) => `<button type="button" class="lp-pill lp-pill-${k}${_lp.details === k ? ' on' : ''}${none ? ' none' : ''}" data-lp="details" data-when-go="${k}" aria-expanded="${_lp.details === k}" aria-controls="lp-when" aria-label="${what}: ${esc(text)}. Change">${LP_WHEN_ICONS[k]}<span>${esc(text)}</span></button>`;
+  box.innerHTML = `<button type="button" class="lp-gamecard" data-lp="game" aria-label="${esc(g.name)}. Change the game">
       <img class="lp-gcover" src="images/${_lp.bggId}.jpg" alt="" data-img="${esc(g.urlImage || g.img || '')}" onerror="__myLibImg(this)">
-      <span class="lp-gname"><b>${esc(g.name)}</b><span>${line}</span></span>
-      <span class="lp-textbtn">${_lp.details ? 'Done' : 'Change'}</span>
-    </button>`;
+      <span class="lp-gname"><b>${esc(g.name)}</b></span>
+      <span class="lp-textbtn">Change</span>
+    </button>
+    <div class="lp-pills">${pill('day', 'Day', day || 'Which day?', !day)}${pill('where', 'Place', place || 'Where?', !place)}${pill('len', 'Length', set ? `${set} min` : est ? `≈ ${fmtPlayTime(est)}` : 'Length')}</div>`;
   const when = document.getElementById('lp-when');
-  if (when) when.hidden = !_lp.details;
+  if (!when) return;
+  when.hidden = !_lp.details;
+  when.querySelectorAll('[data-when]').forEach(e => { e.hidden = e.dataset.when !== _lp.details; });
 }
 function _lpClose() {
   const ov = document.getElementById('lp-overlay');
@@ -1268,7 +1278,7 @@ async function _lpClick(e) {
   if (what === 'close') { _lpClose(); return; }
   if (what === 'back') { const at = LP_STEPS.findIndex(x => x[0] === _lp.step); if (at > 0) _lpGoStep(LP_STEPS[at - 1][0]); return; }
   if (what === 'game') { _lpGoStep('game'); return; }
-  if (what === 'details') { _lpSyncPlayers(); _lp.details = !_lp.details; _lpRenderSum(); return; }
+  if (what === 'details') { _lpSyncPlayers(); _lp.details = _lp.details === b.dataset.whenGo ? '' : b.dataset.whenGo; _lpRenderSum(); return; }
   if (what === 'panclose') { _lpPanClose(); return; }
   if (what === 'panset') { _lpRoleTyped(); return; }
   if (what === 'panclear') { if (_lp.pan) _lpRoleSet(_lp.pan.i, ''); return; }
@@ -1357,8 +1367,8 @@ async function _lpSave() {
   const b = (_lp.scenCfg ? scenarioCompose(_lp.scenCfg, _lp.pick || {}, extra) : extra).slice(0, 300);
   const c = document.getElementById('lp-c').value.trim();
   if (!_lp.bggId) { _lpSay('Pick the game.'); return; }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { _lp.details = true; _lpRenderSum(); _lpSay('Pick the day.'); return; }
-  if (date > _lpToday()) { _lp.details = true; _lpRenderSum(); _lpSay('That day hasn\'t come yet.'); return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { _lp.details = 'day'; _lpRenderSum(); _lpSay('Pick the day.'); return; }
+  if (date > _lpToday()) { _lp.details = 'day'; _lpRenderSum(); _lpSay('That day hasn\'t come yet.'); return; }
   if (!_lp.sc.length) { _lpSay('Add the players.'); return; }
   const rec = {
     bggId: _lp.bggId, date, t: lpPlayMoment(date, _lp.time),
