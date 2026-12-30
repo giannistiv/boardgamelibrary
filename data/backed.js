@@ -4,7 +4,7 @@
 // change it in the app, which saves it to Firebase like any other.
 //   rel   when it should arrive: the campaign's latest estimate (its page, or
 //         a newer update from the publisher), looked up on 21 Oct 2026
-//   at    when the campaign ended, the start of the countdown bar
+//   at    when the campaign ended
 //   note  what the pledge was (or a caveat about the date), under the name
 //   about, by  for a game BGG doesn't have: its page's description
 // Ids from 9000001 up are made up, for what isn't on BGG (the Gloomhaven RPG

@@ -136,17 +136,19 @@ function backingRelease(id, e) {
   return { rel, st };
 }
 const _bkMonth = (y, m) => new Date(y, m - 1, 1).toLocaleString('en', { month: 'short', year: 'numeric' });
-// bar: whether it has a bar (any date; empty while the campaign hasn't ended).
-function backingCountdown(rel, st, from) {
-  if (st === 'released') return { text: 'Out now', cls: 'due', pct: 100, bar: true };
+// bar: whether it has a bar (any date). The bars share one scale (the user, 30
+// Dec 2026: they were "messed up"): full is due now, empty is `span` months
+// away, so the sooner a game comes the fuller its bar. They used to run from
+// each game's own campaign, and two games due the same month looked nothing alike.
+const BK_SPAN = 12;
+const _bkAway = (rel) => { const [y, m] = rel.split('-').map(Number), now = new Date(); return y * 12 + (m ? m - 1 : 11) - (now.getFullYear() * 12 + now.getMonth()); };
+function backingCountdown(rel, st, span = BK_SPAN) {
+  if (st === 'released') return { text: 'Out now', cls: 'out', pct: 100, bar: true };
   if (!rel) return { text: 'No release date yet', cls: '', pct: 0 };
   const [y, m] = rel.split('-').map(Number);
   const now = new Date();
-  const cur = now.getFullYear() * 12 + now.getMonth();
-  const due = y * 12 + (m ? m - 1 : 11), diff = due - cur;   // a year alone: its December
-  const start = from ? new Date(from) : null;
-  const span = start ? due - (start.getFullYear() * 12 + start.getMonth()) : 0;
-  const pct = diff <= 0 ? 100 : span > 0 ? Math.max(0, Math.min(100, Math.round(((span - diff) / span) * 100))) : 0;
+  const diff = _bkAway(rel);   // a year alone: its December
+  const pct = diff <= 0 ? 100 : Math.max(4, Math.round((1 - diff / (span + 1)) * 100));
   if (!m) {
     const text = y > now.getFullYear() ? `Due in ${y}` : y === now.getFullYear() ? 'Due this year' : `Was due in ${y}`;
     return { text, cls: y < now.getFullYear() ? 'late' : '', pct, bar: true };
@@ -187,19 +189,22 @@ function _bkPlayerOf(uid) {
   return p && typeof _acctDisplay === 'function' ? _acctDisplay(p) : p;
 }
 // How far along a backed game is, for the backers given (all arrived, or the countdown).
-function _bkStatusHtml(id, backed, rel) {
+function _bkStatusHtml(id, backed, rel, span) {
   const esc = _escapeHtml;
   const arrived = backed.filter(e => _backingHas(e, id));
   if (arrived.length === backed.length) return '<div class="bk-status arrived">&#10003; Arrived</div>';
-  const cd = backingCountdown(rel.rel, rel.st, backed[0].at);
+  const cd = backingCountdown(rel.rel, rel.st, span);
   return `<div class="bk-status ${cd.cls}">${cd.text}${arrived.length ? ` &middot; arrived for ${arrived.map(e => esc(e.who)).join(', ')}` : ''}</div>
-     ${cd.bar ? `<div class="bk-bar"><i style="width:${cd.pct}%"></i></div>` : ''}`;
+     ${cd.bar ? `<div class="bk-bar ${cd.cls}" aria-hidden="true"><i style="width:${cd.pct}%"></i></div>` : ''}`;
 }
 // The backer's own controls: the month (when BGG has none, or they set one) and "It arrived".
 function _bkToolsHtml(id, mine) {
   if (!mine || mine.s !== 'backed') return '';
+  // with a date set, the box for it waits behind a button (the date's said above the bar already)
+  const can = !backingRelease(id, mine).rel || mine.relMine;
   return `<div class="bk-tools">
-      ${!backingRelease(id, mine).rel || mine.relMine ? `<label class="bk-month">Due <input type="month" value="${_escapeHtml(mine.relMine || '')}" data-bk-month="${id}" aria-label="When it's due"></label>` : ''}
+      ${can && mine.relMine ? `<button type="button" class="lp-textbtn" onclick="this.hidden = true; this.nextElementSibling.hidden = false">Change the date</button>` : ''}
+      ${can ? `<label class="bk-month"${mine.relMine ? ' hidden' : ''}>Due <input type="month" value="${_escapeHtml(mine.relMine || '')}" data-bk-month="${id}" aria-label="When it's due"></label>` : ''}
       <button type="button" class="lp-textbtn" data-bk-arrived="${id}">${mine.arrived ? 'Not arrived yet' : 'It arrived'}</button>
       ${mine.arrived && Number(id) < BACKING_NOT_BGG && !_bkInBggCollection(id) ? `<a class="lp-textbtn bk-bgg" href="https://boardgamegeek.com/boardgame/${Number(id)}" target="_blank" rel="noopener">Add on BGG &#8599;</a>` : ''}
     </div>`;
@@ -224,8 +229,8 @@ function _bkOfPlayer(name) {
   if (!rows.length) return null;
   rows.sort((x, y) => (x.came - y.came) || x.due.localeCompare(y.due));
   const coming = rows.filter(r => !r.came), came = rows.filter(r => r.came);
-  const next = coming.find(r => r.rel.rel);
-  const summary = [coming.length ? `${coming.length} on the way` : '', next ? `next ${_bkShort(next.rel.rel)}` : '', came.length ? `${came.length} arrived` : ''].filter(Boolean).join(' &middot; ');
+  const next = coming.find(r => r.rel.rel && _bkAway(r.rel.rel) >= 0), late = coming.filter(r => r.rel.rel && r.rel.st !== 'released' && _bkAway(r.rel.rel) < 0).length;
+  const summary = [coming.length ? `${coming.length} on the way` : '', next ? `next ${_bkShort(next.rel.rel)}` : '', late ? `${late} late` : '', came.length ? `${came.length} arrived` : ''].filter(Boolean).join(' &middot; ');
   return { uids, rows, coming, came, summary };
 }
 const _bkShort = (rel) => (rel.length === 4 ? rel : _bkMonth(...rel.split('-').map(Number)));
@@ -239,6 +244,8 @@ function _bkListHtml(name, b) {
   const esc = _escapeHtml;
   const a = typeof acctMe === 'function' ? acctMe() : null;
   const own = !!(a && b.uids.includes(a.uid));
+  // the scale of the bars: a year, or as far as the last one
+  const span = Math.max(BK_SPAN, ...b.coming.filter(r => r.rel.rel).map(r => _bkAway(r.rel.rel)));
   const row = ({ id, e, rel }) => {
     const g = _bkGame(id, e);
     const note = _backFixed[e.uid] && _backFixed[e.uid][id] && _backFixed[e.uid][id].note;
@@ -250,7 +257,7 @@ function _bkListHtml(name, b) {
           <b>${esc(g.name)}</b>
           ${note ? `<div class="bk-note">${esc(note)}</div>` : ''}
           ${meta ? `<div class="bk-meta">${meta}</div>` : ''}
-          ${_bkStatusHtml(id, [e], rel)}
+          ${_bkStatusHtml(id, [e], rel, span)}
           ${own ? _bkToolsHtml(id, _backing[id][e.uid]) : ''}
         </div>
       </div>`;
@@ -294,7 +301,7 @@ function _bkViewRender(box) {
   box.innerHTML = b ? `<div class="bk-view">
       ${backers.length > 1 ? `<div class="gb-chips bk-view-who">${_gbChips('bkwho', backers.map(n => [esc(n), n === me ? 'Mine' : esc(n)]), v => v === esc(_bkWho))}</div>` : ''}
       <h2 class="bk-view-title">${_bkWho === me ? 'Your backed games' : `${esc(_bkWho)}&rsquo;s backed games`}</h2>
-      <div class="bk-view-sum">${b.summary}</div>
+      <div class="bk-view-sum">${b.summary}${b.coming.some(r => r.rel.rel) ? '<br>The fuller the bar, the sooner it should arrive.' : ''}</div>
       ${_bkListHtml(_bkWho, b)}
     </div>` : '<div class="stats-player-sub gb-empty">Nothing backed yet. On a live campaign in Crowdfunding, tap <b>I backed it</b>.</div>';
 }
@@ -306,7 +313,7 @@ function _bkProfRedraw() {
 }
 document.addEventListener('click', (e) => {
   const row = e.target.closest('[data-bk-prof-open]');
-  if (row && !e.target.closest('input, label, a') && typeof openBackedGame === 'function') openBackedGame(Number(row.dataset.bkProfOpen));
+  if (row && !e.target.closest('input, label, a, button') && typeof openBackedGame === 'function') openBackedGame(Number(row.dataset.bkProfOpen));
 });
 // ── Trending → Interested: the campaigns you're watching ──
 function backingInterestedIds() {
